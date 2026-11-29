@@ -1,6 +1,6 @@
 // What the browse view does with the list of videos: filter, sort, group, count and pick. Pure functions over
-// `Video[]`; none of them changes its input. Bodies are stubs until M1-1; the doc comments are the contract.
-import type { Format, Genre, Video } from "shared";
+// `Video[]`; none of them changes its input. The doc comments are the contract.
+import { FORMATS, type Format, GENRES, type Genre, type Video } from "shared";
 
 /** Length buckets, shortest first. Boundaries are in whole minutes and the lower bound is inclusive. */
 export const LENGTH_BUCKETS = ["under-5", "5-20", "20-60", "over-60"] as const;
@@ -98,7 +98,10 @@ export interface MinutesPick {
  * 20 to 60 (1200 s up to but not including 3600 s), over 60 (3600 s and above).
  */
 export function lengthBucket(lengthSeconds: number): LengthBucket {
-  throw new Error(`not implemented: lengthBucket(${lengthSeconds})`);
+  if (lengthSeconds < 300) return "under-5";
+  if (lengthSeconds < 1200) return "5-20";
+  if (lengthSeconds < 3600) return "20-60";
+  return "over-60";
 }
 
 /**
@@ -108,14 +111,42 @@ export function lengthBucket(lengthSeconds: number): LengthBucket {
  * the channel name (not necessarily the same one). A blank search matches everything.
  */
 export function filterVideos(videos: Video[], filters: Filters): Video[] {
-  throw new Error(`not implemented: filterVideos(${videos.length}, ${filters.search})`);
+  const words = filters.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return videos.filter((video) => {
+    if (video.hidden) return false;
+    if (filters.hideWatched && video.watched) return false;
+    if (filters.genres.length > 0 && !filters.genres.includes(video.genre)) return false;
+    if (filters.formats.length > 0 && !filters.formats.includes(video.format)) return false;
+    if (filters.lengths.length > 0 && !filters.lengths.includes(lengthBucket(video.lengthSeconds))) return false;
+    if (filters.channelIds.length > 0 && !filters.channelIds.includes(video.channelId)) return false;
+    if (words.length === 0) return true;
+    const title = video.title.toLowerCase();
+    const channel = video.channelName.toLowerCase();
+    return words.every((word) => title.includes(word) || channel.includes(word));
+  });
 }
 
 /**
  * A sorted copy. Ties keep a fixed order: by title, then by id, so the result never depends on the input order.
  */
 export function sortVideos(videos: Video[], sort: SortKey): Video[] {
-  throw new Error(`not implemented: sortVideos(${videos.length}, ${sort})`);
+  const primary = (a: Video, b: Video): number => {
+    switch (sort) {
+      case "saved-newest":
+        return compareText(b.firstSeenAt, a.firstSeenAt);
+      case "saved-oldest":
+        return compareText(a.firstSeenAt, b.firstSeenAt);
+      case "uploaded-newest":
+        return compareText(b.uploadedAt, a.uploadedAt);
+      case "uploaded-oldest":
+        return compareText(a.uploadedAt, b.uploadedAt);
+      case "shortest":
+        return a.lengthSeconds - b.lengthSeconds;
+      case "longest":
+        return b.lengthSeconds - a.lengthSeconds;
+    }
+  };
+  return [...videos].sort((a, b) => primary(a, b) || byTitleThenId(a, b));
 }
 
 /**
@@ -126,12 +157,34 @@ export function sortVideos(videos: Video[], sort: SortKey): Video[] {
  * `LENGTH_BUCKETS`; "genre", "format" and "channel" put the largest section first, ties by label.
  */
 export function groupVideos(videos: Video[], group: GroupKey): VideoGroup[] {
-  throw new Error(`not implemented: groupVideos(${videos.length}, ${group})`);
+  if (videos.length === 0) return [];
+  if (group === "none") return [{ key: "all", label: "All videos", videos: [...videos], ...totals(videos) }];
+
+  const sections = new Map<string, VideoGroup>();
+  for (const video of videos) {
+    const { key, label } = sectionOf(video, group);
+    let section = sections.get(key);
+    if (!section) {
+      section = { key, label, videos: [], count: 0, totalSeconds: 0 };
+      sections.set(key, section);
+    }
+    section.videos.push(video);
+    section.count += 1;
+    section.totalSeconds += video.lengthSeconds;
+  }
+
+  const result = [...sections.values()];
+  if (group === "length") {
+    return result.sort((a, b) => LENGTH_BUCKETS.indexOf(a.key as LengthBucket) - LENGTH_BUCKETS.indexOf(b.key as LengthBucket));
+  }
+  return result.sort((a, b) => b.count - a.count || compareText(a.label, b.label) || compareText(a.key, b.key));
 }
 
 /** Count and total length of the videos. */
 export function totals(videos: Video[]): Totals {
-  throw new Error(`not implemented: totals(${videos.length})`);
+  let totalSeconds = 0;
+  for (const video of videos) totalSeconds += video.lengthSeconds;
+  return { count: videos.length, totalSeconds };
 }
 
 /**
@@ -141,7 +194,13 @@ export function totals(videos: Video[]): Totals {
  * matches. Hidden videos are never counted.
  */
 export function chipCounts(videos: Video[], filters: Filters): ChipCounts {
-  throw new Error(`not implemented: chipCounts(${videos.length}, ${filters.search})`);
+  const genres = Object.fromEntries(GENRES.map((genre) => [genre, 0])) as Record<Genre, number>;
+  const lengths = Object.fromEntries(LENGTH_BUCKETS.map((bucket) => [bucket, 0])) as Record<LengthBucket, number>;
+  const formats = Object.fromEntries(FORMATS.map((format) => [format, 0])) as Record<Format, number>;
+  for (const video of filterVideos(videos, { ...filters, genres: [] })) genres[video.genre] += 1;
+  for (const video of filterVideos(videos, { ...filters, lengths: [] })) lengths[lengthBucket(video.lengthSeconds)] += 1;
+  for (const video of filterVideos(videos, { ...filters, formats: [] })) formats[video.format] += 1;
+  return { genres, lengths, formats };
 }
 
 /**
@@ -151,5 +210,37 @@ export function chipCounts(videos: Video[], filters: Filters): ChipCounts {
  * asks for the next one (it wraps around). Returns null when nothing fits or `minutes` is not above zero.
  */
 export function pickForMinutes(videos: Video[], minutes: number, attempt: number): MinutesPick | null {
-  throw new Error(`not implemented: pickForMinutes(${videos.length}, ${minutes}, ${attempt})`);
+  if (!(minutes > 0)) return null;
+  const limit = minutes * 60;
+  const candidates = videos
+    .filter((video) => video.lengthSeconds <= limit)
+    .sort((a, b) => b.lengthSeconds - a.lengthSeconds || byTitleThenId(a, b));
+  if (candidates.length === 0) return null;
+  const whole = Number.isFinite(attempt) ? Math.floor(attempt) : 0;
+  const index = ((whole % candidates.length) + candidates.length) % candidates.length;
+  return { video: candidates[index], index, of: candidates.length };
+}
+
+/** Plain code-unit order, so a result is the same in every browser and locale. */
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function byTitleThenId(a: Video, b: Video): number {
+  return compareText(a.title, b.title) || compareText(a.id, b.id);
+}
+
+function sectionOf(video: Video, group: Exclude<GroupKey, "none">): { key: string; label: string } {
+  switch (group) {
+    case "genre":
+      return { key: video.genre, label: video.genre };
+    case "format":
+      return { key: video.format, label: video.format };
+    case "channel":
+      return { key: video.channelId, label: video.channelName };
+    case "length": {
+      const bucket = lengthBucket(video.lengthSeconds);
+      return { key: bucket, label: LENGTH_BUCKET_LABELS[bucket] };
+    }
+  }
 }
