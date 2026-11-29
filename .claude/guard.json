@@ -1,8 +1,12 @@
 {
-  "mode": "ask",
-  "protectRootFiles": true,
-  "protectedDirs": [".git", ".github", ".claude", ".vscode"],
-  "allow": ["README.md", "CLAUDE.md", "handoff.md", "package.json", "package-lock.json"],
-  "protect": [],
-  "allowOutsideProject": false
+  "allow": [
+    "package.json",
+    "package-lock.json",
+    "knip.json",
+    "biome.json",
+    ".jscpd.json",
+    "vitest.config.ts",
+    "CLAUDE.md",
+    "handoff.md"
+  ]
 }

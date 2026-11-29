@@ -224,6 +224,7 @@ Sessions don't compact (turn auto-compact off in `/config`; it is a per-user set
 | `.claude/skills/` | `handoff` (end of a session) and `start-session` (after `/clear`) |
 | `.claude/settings.json` | worktrees branch from HEAD; the hooks below; a permission allowlist so background agents don't stall |
 | `.claude/workflow.json` | what the hooks need to know: the project's name, the word for the owner, the check command, the context limits, the protected folders |
+| `.claude/hooks/guard-root.mjs` | PreToolUse: holds for the owner's approval any change to a root file, to `.git`, `.github`, `.claude` or `.vscode`, or outside the project. `.claude/guard.json` lists the root files that need no approval *(Owner, 2026-11-30: the routine ones are allowlisted, because approving each agent edit to `package.json` and the tool configs stalled the build)* |
 | `.claude/hooks/context-guard.mjs` | PostToolUse warnings at the handoff point and near the ceiling (agents at the worker limit); the Stop gate |
 | `.claude/hooks/session-start.mjs` | on startup and `/clear`: the Resume card, and a pointer to `start-session` |
 | `.claude/hooks/path-guard.mjs` | PreToolUse: denies reading or printing the protected folders, and patches that would carry them (registered only when something is protected) |
