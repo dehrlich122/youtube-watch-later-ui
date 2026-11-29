@@ -72,7 +72,7 @@ export interface Totals {
 export interface VideoGroup extends Totals {
   /** Stable key for React: the genre, format, bucket or channel id, or "all" for the "none" grouping. */
   key: string;
-  /** Section title: the genre, format or channel name, the bucket's label, or "All videos". */
+  /** Section title: the genre, format or channel name (the latest one seen; see `groupVideos`), the bucket's label, or "All videos". */
   label: string;
   videos: Video[];
 }
@@ -127,7 +127,8 @@ export function filterVideos(videos: Video[], filters: Filters): Video[] {
 }
 
 /**
- * A sorted copy. Ties keep a fixed order: by title, then by id, so the result never depends on the input order.
+ * A sorted copy. Ties keep a fixed order: by title (ignoring case and accents), then by id, so the result never
+ * depends on the input order.
  */
 export function sortVideos(videos: Video[], sort: SortKey): Video[] {
   const primary = (a: Video, b: Video): number => {
@@ -154,15 +155,18 @@ export function sortVideos(videos: Video[], sort: SortKey): Video[] {
  * a section (so sort first). Empty sections are left out, and an empty input gives no sections at all.
  *
  * Section order: "none" gives one section keyed "all" and labelled "All videos"; "length" follows
- * `LENGTH_BUCKETS`; "genre", "format" and "channel" put the largest section first, ties by label.
+ * `LENGTH_BUCKETS`; "genre", "format" and "channel" put the largest section first, ties by label (ignoring case
+ * and accents). A channel section is labelled with the `channelName` on that channel's video with the latest
+ * `firstSeenAt` (ties by id), so the label does not depend on the input order.
  */
 export function groupVideos(videos: Video[], group: GroupKey): VideoGroup[] {
   if (videos.length === 0) return [];
   if (group === "none") return [{ key: "all", label: "All videos", videos: [...videos], ...totals(videos) }];
 
+  const channelLabels = group === "channel" ? latestChannelNames(videos) : new Map<string, string>();
   const sections = new Map<string, VideoGroup>();
   for (const video of videos) {
-    const { key, label } = sectionOf(video, group);
+    const { key, label } = sectionOf(video, group, channelLabels);
     let section = sections.get(key);
     if (!section) {
       section = { key, label, videos: [], count: 0, totalSeconds: 0 };
@@ -205,7 +209,7 @@ export function chipCounts(videos: Video[], filters: Filters): ChipCounts {
 
 /**
  * The "I have N minutes" picker. `videos` is the already filtered list. Candidates are the videos no longer than
- * `minutes` minutes, ordered longest first (the best use of the time), ties by title then id. Returns candidate
+ * `minutes` minutes, ordered longest first (the best use of the time), ties by title (ignoring case and accents) then id. Returns candidate
  * number `attempt` modulo the number of candidates, so attempt 0 is the first suggestion and attempt + 1 always
  * asks for the next one (it wraps around). Returns null when nothing fits or `minutes` is not above zero.
  */
@@ -221,23 +225,44 @@ export function pickForMinutes(videos: Video[], minutes: number, attempt: number
   return { video: candidates[index], index, of: candidates.length };
 }
 
-/** Plain code-unit order, so a result is the same in every browser and locale. */
+const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+
+/**
+ * Text order a person expects: ignoring case and accents, digits by value ("Part 2" before "Part 10"). Strings the
+ * collator calls equal fall back to plain code-unit order, so the order is total and the same on every run.
+ */
 function compareText(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
+  return collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
+}
+
+/** Each channel id's name as shown on its video with the latest `firstSeenAt` (ties by id), whatever the input order. */
+function latestChannelNames(videos: Video[]): Map<string, string> {
+  const latest = new Map<string, Video>();
+  for (const video of videos) {
+    const seen = latest.get(video.channelId);
+    if (!seen || video.firstSeenAt > seen.firstSeenAt || (video.firstSeenAt === seen.firstSeenAt && video.id > seen.id)) {
+      latest.set(video.channelId, video);
+    }
+  }
+  return new Map([...latest].map(([channelId, video]) => [channelId, video.channelName]));
 }
 
 function byTitleThenId(a: Video, b: Video): number {
   return compareText(a.title, b.title) || compareText(a.id, b.id);
 }
 
-function sectionOf(video: Video, group: Exclude<GroupKey, "none">): { key: string; label: string } {
+function sectionOf(
+  video: Video,
+  group: Exclude<GroupKey, "none">,
+  channelLabels: Map<string, string>,
+): { key: string; label: string } {
   switch (group) {
     case "genre":
       return { key: video.genre, label: video.genre };
     case "format":
       return { key: video.format, label: video.format };
     case "channel":
-      return { key: video.channelId, label: video.channelName };
+      return { key: video.channelId, label: channelLabels.get(video.channelId) ?? video.channelName };
     case "length": {
       const bucket = lengthBucket(video.lengthSeconds);
       return { key: bucket, label: LENGTH_BUCKET_LABELS[bucket] };

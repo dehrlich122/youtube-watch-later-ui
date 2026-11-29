@@ -181,6 +181,16 @@ describe("sortVideos", () => {
     }
   });
 
+  it("orders titles ignoring case and accents, with digits by value", () => {
+    const titled = (title: string, id: string) => video({ id, title });
+    const order = (titles: string[]) =>
+      sortVideos(titles.map((t, i) => titled(t, String(i))), "shortest").map((v) => v.title);
+    expect(order(["Zed", "aardvark"])).toEqual(["aardvark", "Zed"]);
+    expect(order(["Fig", "Éclair", "Eagle"])).toEqual(["Eagle", "Éclair", "Fig"]);
+    expect(order(["Part 10", "Part 2"])).toEqual(["Part 2", "Part 10"]);
+    expect(order(["apple", "Apple"])).toEqual(order(["Apple", "apple"]));
+  });
+
   it("gives the same result whatever the input order", () => {
     const same = [
       video({ id: "a", title: "T", lengthSeconds: 100 }),
@@ -243,11 +253,11 @@ describe("groupVideos", () => {
   });
 
   it("groups by length in bucket order, labelled as the chips are, even when a bigger section comes later", () => {
-    const extra = [short, video({ id: "s2", lengthSeconds: 200 }), video({ id: "s3", lengthSeconds: 250 }), long, mid];
+    const extra = [short, long, video({ id: "l2", lengthSeconds: 4000 }), video({ id: "l3", lengthSeconds: 5000 }), mid];
     expect(groupVideos(extra, "length").map((g) => [g.key, g.label, g.count])).toEqual([
-      ["under-5", "<5", 3],
+      ["under-5", "<5", 1],
       ["5-20", "5–20", 1],
-      ["over-60", "60+", 1],
+      ["over-60", "60+", 3],
     ]);
     expect(groupVideos(extra, "length").map((g) => g.key)).toEqual(LENGTH_BUCKETS.filter((b) => b !== "20-60"));
   });
@@ -270,6 +280,17 @@ describe("groupVideos", () => {
       video({ id: "2", channelId: "k1", channelName: "Same" }),
     ];
     expect(groupVideos(twins, "channel").map((g) => g.key)).toEqual(["k1", "k9"]);
+  });
+
+  it("labels a channel with the name on its latest saved video, whatever the input order", () => {
+    const older = video({ id: "o", channelId: "k1", channelName: "Old Name", firstSeenAt: "2024-01-01T00:00:00.000Z" });
+    const newer = video({ id: "n", channelId: "k1", channelName: "New Name", firstSeenAt: "2024-05-01T00:00:00.000Z" });
+    expect(groupVideos([older, newer], "channel")[0].label).toBe("New Name");
+    expect(groupVideos([newer, older], "channel")[0].label).toBe("New Name");
+    const a = video({ id: "a", channelId: "k2", channelName: "From A" });
+    const b = video({ id: "b", channelId: "k2", channelName: "From B" });
+    expect(groupVideos([a, b], "channel")[0].label).toBe("From B");
+    expect(groupVideos([b, a], "channel")[0].label).toBe("From B");
   });
 
   it("keeps input order inside a section and never mutates the input", () => {
@@ -343,6 +364,12 @@ describe("chipCounts", () => {
     expect(counts.lengths["under-5"]).toBe(0);
   });
 
+  it("counts a video of another format in the format row when it passes the genre filter", () => {
+    const counts = chipCounts(list, { ...NO_FILTERS, genres: ["History"], formats: ["Vlog"] });
+    expect(counts.formats.Essay).toBe(1);
+    expect(counts.formats.Vlog).toBe(1);
+  });
+
   it("ignores the length filter in the length row only", () => {
     const counts = chipCounts(list, { ...NO_FILTERS, lengths: ["under-5"] });
     expect(counts.lengths["5-20"]).toBe(2);
@@ -361,6 +388,18 @@ describe("chipCounts", () => {
     expect(chipCounts(withSeen, NO_FILTERS).genres.History).toBe(3);
   });
 
+  it("applies the channel, search and watched filters in the length row", () => {
+    const base = { channelId: "c1", title: "needle", lengthSeconds: 100 };
+    const rows = [
+      video({ id: "p", ...base }),
+      video({ id: "q", ...base, channelId: "c2" }),
+      video({ id: "r", ...base, watched: true }),
+      video({ id: "s", ...base, title: "other" }),
+    ];
+    const filters = { ...NO_FILTERS, channelIds: ["c1"], search: "needle", hideWatched: true };
+    expect(chipCounts(rows, filters).lengths["under-5"]).toBe(1);
+  });
+
   it("never counts hidden videos", () => {
     const hidden = video({ id: "h", genre: "History", hidden: true });
     const counts = chipCounts([...list, hidden], NO_FILTERS);
@@ -375,6 +414,9 @@ describe("chipCounts", () => {
     }
     for (const bucket of LENGTH_BUCKETS) {
       expect(counts.lengths[bucket]).toBe(filterVideos(all, { ...NO_FILTERS, lengths: [bucket] }).length);
+    }
+    for (const format of FORMATS) {
+      expect(counts.formats[format]).toBe(filterVideos(all, { ...NO_FILTERS, formats: [format] }).length);
     }
   });
 });

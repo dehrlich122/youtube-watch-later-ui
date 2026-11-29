@@ -128,6 +128,10 @@ describe("decodeViewState", () => {
 
   it("returns arrays that are not shared with the default state", () => {
     const a = decodeViewState("");
+    expect(a.genres).not.toBe(DEFAULT_VIEW_STATE.genres);
+    expect(a.lengths).not.toBe(DEFAULT_VIEW_STATE.lengths);
+    expect(a.formats).not.toBe(DEFAULT_VIEW_STATE.formats);
+    expect(a.channelIds).not.toBe(DEFAULT_VIEW_STATE.channelIds);
     a.genres.push("Music");
     expect(DEFAULT_VIEW_STATE.genres).toEqual([]);
     expect(decodeViewState("").genres).toEqual([]);
