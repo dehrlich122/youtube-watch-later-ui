@@ -1,0 +1,23 @@
+node_modules/
+dist/
+coverage/
+.vite/
+
+# Cloudflare Worker
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Claude Code
+.claude/settings.local.json
+.claude/logs/
+
+# OS / editor
+.DS_Store
+Thumbs.db
