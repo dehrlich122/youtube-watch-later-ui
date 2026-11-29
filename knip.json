@@ -1,0 +1,9 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": { "entry": [".claude/hooks/*.mjs", "scripts/*.mjs"] },
+    "web": { "project": ["src/**/*.{ts,tsx}"] },
+    "worker": { "project": ["src/**/*.ts"] },
+    "bookmarklet": { "project": ["src/**/*.ts"] }
+  }
+}

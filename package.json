@@ -1,0 +1,37 @@
+{
+  "name": "youtube-watch-later-ui",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "web",
+    "worker",
+    "bookmarklet"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev -w web",
+    "dev:worker": "npm run dev -w worker",
+    "build": "npm run build -w bookmarklet && npm run build -w web",
+    "typecheck": "tsc --noEmit -p web && tsc --noEmit -p worker && tsc --noEmit -p bookmarklet",
+    "lint": "biome lint",
+    "dead": "knip",
+    "dup": "jscpd",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm run dead && npm run dup && npm run test && npm run build && npm run test:hooks",
+    "test:hooks": "node --test .claude/hooks/hooks.test.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/node": "^26.6.11",
+    "jscpd": "^5.4.3",
+    "knip": "^6.49.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261127.1": true
+  }
+}

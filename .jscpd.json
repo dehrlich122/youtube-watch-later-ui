@@ -1,0 +1,8 @@
+{
+  "path": ["web/src", "worker/src", "bookmarklet/src"],
+  "minLines": 8,
+  "minTokens": 70,
+  "threshold": 0,
+  "gitignore": true,
+  "reporters": ["console"]
+}

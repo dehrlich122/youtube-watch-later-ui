@@ -1,0 +1,8 @@
+{
+  "mode": "ask",
+  "protectRootFiles": true,
+  "protectedDirs": [".git", ".github", ".claude", ".vscode"],
+  "allow": ["README.md", "CLAUDE.md", "handoff.md", "package.json", "package-lock.json"],
+  "protect": [],
+  "allowOutsideProject": false
+}

@@ -21,3 +21,8 @@ coverage/
 # OS / editor
 .DS_Store
 Thumbs.db
+
+# agent workflow: session state, agents' worktrees
+handoff.md
+.claude/worktrees/
+check.log

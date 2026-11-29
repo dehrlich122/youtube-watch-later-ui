@@ -1,0 +1,22 @@
+{
+  "project": "Watch Later Organizer",
+  "owner": "owner",
+  "check": "npm run check",
+  "limits": {
+    "handoff": 250000,
+    "stop": 290000,
+    "ceiling": 300000,
+    "worker": 150000,
+    "step": 10000
+  },
+  "protected": [],
+  "protectedExtensions": [],
+  "worktree": {
+    "copy": [
+      {
+        "folder": "node_modules"
+      }
+    ],
+    "lockfile": "package-lock.json"
+  }
+}

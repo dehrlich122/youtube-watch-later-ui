@@ -1,0 +1,3 @@
+# Gitignored folders copied into every worktree Claude Code creates (agents' checkouts), so the check
+# command runs there at once. `node scripts/worktree-setup.mjs` checks them and copies anything missing.
+node_modules/

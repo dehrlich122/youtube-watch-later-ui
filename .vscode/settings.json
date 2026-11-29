@@ -1,0 +1,5 @@
+{
+  "logViewer.watch": [
+    { "title": "Claude activity", "pattern": "${workspaceFolder}/.claude/logs/activity.log" }
+  ]
+}
