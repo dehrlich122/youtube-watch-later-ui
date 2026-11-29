@@ -4,6 +4,7 @@
   "linter": { "enabled": true, "rules": { "preset": "recommended" } },
   "files": {
     "includes": [
+      "shared/src/**",
       "web/src/**",
       "web/*.ts",
       "worker/src/**",

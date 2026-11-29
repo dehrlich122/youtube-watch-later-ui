@@ -1,0 +1,91 @@
+/*
+ * Design tokens: the only place colours, spacing, radii and type sizes are defined. Light by default, dark when
+ * the device asks for it. Component styles use these variables and never raw values.
+ *
+ * Genre colours: one per genre, the same in both themes. The variable name is `--genre-` followed by the genre
+ * in lower case with every run of other characters turned into one hyphen ("Science & Nature" is
+ * `--genre-science-nature`, "How-to" is `--genre-how-to`). Each takes `--color-on-genre` text at 4.5:1 or more and
+ * stands out from both page backgrounds at 3:1 or more (checked by web/src/lib/contract.test.ts).
+ */
+
+:root {
+  color-scheme: light dark;
+
+  --color-bg: #f6f6f8;
+  --color-surface: #ffffff;
+  --color-surface-muted: #ececf0;
+  --color-text: #1c1c22;
+  --color-text-muted: #5b5b66;
+  --color-border: #dcdce2;
+  --color-accent: #c4302b;
+  --color-on-accent: #ffffff;
+  --color-focus: #2563eb;
+  --color-banner-bg: #fff4d6;
+  --color-banner-text: #3a2f0b;
+  --color-on-genre: #ffffff;
+
+  --genre-science-nature: #2e7d32;
+  --genre-technology: #1e6fd9;
+  --genre-history: #8d5a2b;
+  --genre-politics-society: #5a6b8c;
+  --genre-business-finance: #18795f;
+  --genre-arts-design: #b0338a;
+  --genre-music: #7b4fd6;
+  --genre-film-tv: #c0392b;
+  --genre-gaming: #4459c6;
+  --genre-comedy: #b35600;
+  --genre-food-cooking: #c74a1f;
+  --genre-health-fitness: #0f7f86;
+  --genre-travel: #0b74b8;
+  --genre-diy-crafts: #9a6a00;
+  --genre-home-garden: #5f7a1f;
+  --genre-how-to: #5b5bd6;
+  --genre-personal-development: #c23b64;
+  --genre-sports: #087a9e;
+  --genre-news: #6d5f9a;
+  --genre-other: #6b6b78;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  --radius-sm: 0.375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 1rem;
+  --radius-pill: 999px;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --weight-normal: 400;
+  --weight-bold: 600;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.08), 0 2px 8px rgb(0 0 0 / 0.06);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #111114;
+    --color-surface: #1c1c22;
+    --color-surface-muted: #26262e;
+    --color-text: #e5e5ea;
+    --color-text-muted: #a1a1ad;
+    --color-border: #3a3a44;
+    --color-accent: #ff6b66;
+    --color-on-accent: #111114;
+    --color-focus: #7aa7ff;
+    --color-banner-bg: #3a2f0b;
+    --color-banner-text: #fff4d6;
+
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.5);
+  }
+}
