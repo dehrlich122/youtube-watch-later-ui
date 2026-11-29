@@ -163,6 +163,16 @@ the fixed report.
    a user sees that has no check yet. One `reviewer`, on the diff saved to a file.
 5. "As built" and the ledger rows in `M<n>.md`; the WP table in `handoff.md`.
 
+Three things that make a check or a prompt misleading *(found 2026-11-30)*:
+- **Run chain C's check only when no other agent worktree exists.** Biome finds the `biome.json` inside
+  `.claude/worktrees/<agent>/` and fails lint in the main checkout with "nested root configuration". With packages
+  running side by side, merge both before judging the check.
+- **A worktree needs `npm install` once a workspace or dependency has been added.** Its copied `node_modules` is
+  stale, and knip then reports files as unused that are not. Briefs say so in their "First:" line.
+- **Do not redirect command output to a file.** The root guard holds a root-level path and any path given through
+  a variable (`$TEMP`) for the owner's approval. Pipe it: `npm run check 2>&1 | tail -5; echo "exit=${PIPESTATUS[0]}"`.
+  Only the session scratchpad folder, written as a literal path, passes.
+
 There is no end-to-end suite yet; `npm run check` (which ends with a production build of the bookmarklet and the
 site) is the whole free check. When a suite is added, put its step back here between 3 and 4: run it for the
 touched area on a fresh server of the orchestrator's own, and never merge while it is running.
