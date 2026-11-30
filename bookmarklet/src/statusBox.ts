@@ -55,7 +55,7 @@ export function createStatusBox(document: Document, onClose: () => void): Status
   const close = document.createElement("button");
   close.type = "button";
   close.textContent = "×";
-  close.setAttribute("aria-label", "Close");
+  close.setAttribute("aria-label", "Close the Watch Later import box");
   Object.assign(close.style, {
     position: "absolute",
     top: "6px",
@@ -80,6 +80,8 @@ export function createStatusBox(document: Document, onClose: () => void): Status
       action.textContent = label ?? "";
       action.style.display = label === null ? "none" : "inline-block";
       action.onclick = label === null || !onClick ? null : () => onClick();
+      // On a long list the box sits after thousands of rows, so a keyboard user could not otherwise reach the button.
+      if (label !== null) action.focus();
     },
     remove() {
       box.remove();

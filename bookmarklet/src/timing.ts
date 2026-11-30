@@ -9,3 +9,6 @@ export const systemClock: Clock = {
   now: () => Date.now(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
+
+/** How long, once the list is posted, to wait for the app's `received` before offering the copy instead. */
+export const RECEIVED_WAIT_MS = 10_000;

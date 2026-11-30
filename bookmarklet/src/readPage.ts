@@ -1,6 +1,6 @@
 // Reads the Watch Later list out of the page. Every selector lives here, so a change in YouTube's markup is a fix in
 // this one file (the page's structure is in docs/M2/watch-later-page.md). Read by structure, never by English words.
-import type { ExportedVideo } from "shared";
+import { type ExportedVideo, VIDEO_ID_PATTERN } from "shared";
 import { parseClockDuration } from "./clock";
 
 export const LIST_SELECTOR = "ytd-playlist-video-list-renderer";
@@ -8,7 +8,6 @@ const ROW_SELECTOR = `${LIST_SELECTOR} ytd-playlist-video-renderer`;
 const CONTINUATION_SELECTOR = `${LIST_SELECTOR} ytd-continuation-item-renderer`;
 const HEADER_COUNT_SELECTOR = "ytd-playlist-byline-renderer .metadata-stats yt-formatted-string.byline-item span";
 
-const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const CHANNEL_HREF_ID = /\/channel\/(UC[\w-]+)/;
 const CHANNEL_ID = /^UC[\w-]+$/;
 
@@ -78,12 +77,12 @@ function readVideo(row: Element, position: number): ExportedVideo | null {
 
 function readId(row: Element, data: unknown): string | undefined {
   const fromData = field(data, "videoId");
-  if (typeof fromData === "string" && VIDEO_ID.test(fromData)) return fromData;
+  if (typeof fromData === "string" && VIDEO_ID_PATTERN.test(fromData)) return fromData;
   const href = row.querySelector("a#video-title")?.getAttribute("href");
   if (!href) return undefined;
   try {
     const fromHref = new URL(href, "https://www.youtube.com").searchParams.get("v");
-    return fromHref !== null && VIDEO_ID.test(fromHref) ? fromHref : undefined;
+    return fromHref !== null && VIDEO_ID_PATTERN.test(fromHref) ? fromHref : undefined;
   } catch {
     return undefined;
   }

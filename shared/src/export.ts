@@ -20,6 +20,9 @@ export const EXPORT_PAYLOAD_VERSION = 1;
 /** The only origin the app accepts hand-off messages from. */
 export const YOUTUBE_ORIGIN = "https://www.youtube.com";
 
+/** What an 11-character YouTube video id looks like; the validator and the bookmarklet's reader both use it. */
+export const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
+
 /** One row of the Watch Later list, as the bookmarklet read it. */
 export interface ExportedVideo {
   /** The 11-character YouTube video id. */
@@ -172,7 +175,7 @@ function readVideo(item: unknown, index: number, reasons: string[]): ExportedVid
     return null;
   }
   const before = reasons.length;
-  if (typeof item.id !== "string" || !/^[A-Za-z0-9_-]{11}$/.test(item.id)) {
+  if (typeof item.id !== "string" || !VIDEO_ID_PATTERN.test(item.id)) {
     reasons.push(`${at}.id: not an 11-character video id`);
   }
   if (typeof item.title !== "string") reasons.push(`${at}.title: not a string`);

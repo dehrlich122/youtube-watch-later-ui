@@ -9,6 +9,9 @@ export const SITE = `http://127.0.0.1:${SITE_PORT}`;
 export const FIXTURE = `http://127.0.0.1:${FIXTURE_PORT}/watch-later.html`;
 const WATCH_LATER = "https://www.youtube.com/playlist?list=WL";
 
+/** What youtube.com sends with its pages: no string may reach a markup or script sink, so the bookmarklet is held to it. */
+const YOUTUBE_POLICY = "require-trusted-types-for 'script'";
+
 /** One row of bookmarklet/fixtures/watch-later.html, as the app should show it. `channel` is absent on the row with none. */
 export interface FixtureVideo {
   id: string;
@@ -67,7 +70,8 @@ export async function guardContext(context: BrowserContext): Promise<Guard> {
   await context.route("https://i.ytimg.com/**", (route) => route.fulfill({ contentType: "image/gif", body: PIXEL }));
   await context.route("https://www.youtube.com/**", async (route) => {
     const { search } = new URL(route.request().url());
-    await route.fulfill({ response: await route.fetch({ url: `${FIXTURE}${search}` }) });
+    const response = await route.fetch({ url: `${FIXTURE}${search}` });
+    await route.fulfill({ response, headers: { ...response.headers(), "content-security-policy": YOUTUBE_POLICY } });
   });
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   return { context, offenders };
@@ -117,32 +121,28 @@ async function bookmarkletScript(): Promise<string> {
 /**
  * Adds a button to the fixture page whose click runs the bookmarklet, then clicks it: a real click, so the browser
  * counts it as the user action that lets the new tab open. With `blockTab`, `window.open` returns null first.
+ *
+ * The page holds youtube.com's Trusted Types policy, which refuses a script made from a string, so the script is
+ * defined as a function through the debugging protocol (which the policy does not apply to) and the button calls it.
  */
 async function clickBookmarklet(page: Page, blockTab: boolean): Promise<void> {
   const script = await bookmarkletScript();
-  await page.evaluate(
-    ({ code, block }) => {
-      if (block) window.open = () => null;
-      document.getElementById("run-bookmarklet")?.remove();
-      const button = document.createElement("button");
-      button.id = "run-bookmarklet";
-      button.textContent = "Run bookmarklet";
-      Object.assign(button.style, { position: "fixed", top: "8px", right: "8px", zIndex: "2147483646" });
-      button.addEventListener("click", () => {
-        const tag = document.createElement("script");
-        tag.textContent = code;
-        document.head.append(tag);
-        tag.remove();
-      });
-      document.body.append(button);
-    },
-    { code: script, block: blockTab },
-  );
+  await page.evaluate(`void (window.runBookmarklet = () => {${script}})`);
+  await page.evaluate((block) => {
+    if (block) window.open = () => null;
+    document.getElementById("run-bookmarklet")?.remove();
+    const button = document.createElement("button");
+    button.id = "run-bookmarklet";
+    button.textContent = "Run bookmarklet";
+    Object.assign(button.style, { position: "fixed", top: "8px", right: "8px", zIndex: "2147483646" });
+    button.addEventListener("click", () => (window as unknown as { runBookmarklet(): void }).runBookmarklet());
+    document.body.append(button);
+  }, blockTab);
   await page.getByRole("button", { name: "Run bookmarklet" }).click();
 }
 
 /** Runs the bookmarklet on the open Watch Later page; returns the app tab it opens. */
-async function runBookmarklet(page: Page): Promise<Page> {
+export async function runBookmarklet(page: Page): Promise<Page> {
   const opened = page.waitForEvent("popup");
   await clickBookmarklet(page, false);
   return opened;

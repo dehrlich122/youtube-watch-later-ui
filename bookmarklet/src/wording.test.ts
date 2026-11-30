@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doneText, progressText, refusedText, sentText } from "./wording";
+import { copyOfferText, doneText, NOT_CONFIRMED, progressText, refusedText, sentText, STOPPED } from "./wording";
 
 describe("wording", () => {
   it("shows progress with thousands separators", () => {
@@ -22,5 +22,16 @@ describe("wording", () => {
     expect(refusedText([])).toBe("The app did not accept the list.");
     expect(refusedText(["a", "b"])).toBe("The app did not accept the list: a; b.");
     expect(refusedText(["a", "b", "c", "d", "e"])).toBe("The app did not accept the list: a; b; c; and 2 more.");
+  });
+
+  it("Ra1: says the app did not confirm, and what to do instead", () => {
+    const text = copyOfferText(NOT_CONFIRMED, 1204, "https://app.example.test/#import");
+    expect(text).toContain("did not confirm");
+    expect(text).toContain("1,204 videos");
+    expect(text).toContain("https://app.example.test/#import");
+  });
+
+  it("Ra2: tells the app tab that nothing was imported when the box is closed", () => {
+    expect(STOPPED).toBe("Stopped on the YouTube tab. Nothing was imported.");
   });
 });

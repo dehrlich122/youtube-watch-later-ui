@@ -18,13 +18,15 @@ function setup(options: { blocked?: boolean; pageSize?: number; clipboard?: (tex
   }
   const env: RunEnv = { ...clock, window: host.win, scrollToBottom: () => {} };
   const ready = (target: FakeTab = tab) => deliver(host.win, { data: READY, origin: APP_ORIGIN, source: target });
+  const received = (accepted = true, target: FakeTab = tab) =>
+    deliver(host.win, { data: { type: "wlo:received", accepted, reasons: [] }, origin: APP_ORIGIN, source: target });
   const boxText = () => host.document.querySelector("#wlo-bookmarklet-status > div")?.textContent ?? "";
   const button = (label: string) =>
     Array.from(host.document.querySelectorAll("#wlo-bookmarklet-status button")).find(
       (b) => b.textContent === label,
     ) as HTMLElement | undefined;
   const posted = () => tab.postMessage.mock.calls.map((call) => call[0] as { type: string; payload?: ExportPayload });
-  return { tab, clock, env, ready, boxText, button, posted, ...host };
+  return { tab, clock, env, ready, received, boxText, button, posted, ...host };
 }
 
 describe("runBookmarklet: the hand-off", () => {
@@ -47,14 +49,30 @@ describe("runBookmarklet: the hand-off", () => {
     expect(list.bookmarkletVersion).toBe("1-test");
     expect(validateExportPayload(JSON.parse(JSON.stringify(list))).ok).toBe(true);
     expect(s.posted()[0]).toEqual({ type: "wlo:progress", loaded: 12, total: 15 });
-    expect(s.boxText()).toContain("Sent 12 videos");
+  });
+
+  it("says the list was sent while it waits for the app to confirm", async () => {
+    const s = setup();
+    let waiting = "";
+    s.clock.at(1_000, () => {
+      waiting = s.boxText();
+      s.received();
+    });
+    const run = runBookmarklet(CONFIG, s.env);
+    s.ready();
+    await run;
+    expect(waiting).toContain("Sent 12 videos");
+    expect(s.boxText()).toContain("Done. 12 videos sent");
+    expect(s.button("Copy the list")).toBeUndefined();
   });
 
   it("waits for ready when the list is complete before it, then sends", async () => {
     const s = setup();
     s.clock.at(5_000, () => s.ready());
+    s.clock.at(5_500, () => s.received());
     await runBookmarklet(CONFIG, s.env);
-    expect(s.posted().map((m) => m.type)).toEqual(["wlo:progress", "wlo:list"]);
+    // A tab that comes late is told the newest thing, the list, not the progress it missed.
+    expect(s.posted().map((m) => m.type)).toEqual(["wlo:list"]);
     expect(s.clock.elapsed()).toBeGreaterThanOrEqual(5_000);
     expect(s.clock.elapsed()).toBeLessThan(6_000);
   });
@@ -102,6 +120,9 @@ describe("runBookmarklet: the hand-off", () => {
       window: win,
       scrollToBottom: () => win.dispatchEvent(new win.Event("scroll")),
     };
+    s.tab.postMessage.mockImplementation((message: { type: string }) => {
+      if (message.type === "wlo:list") queueMicrotask(() => s.received());
+    });
     const run = runBookmarklet(CONFIG, env);
     s.ready();
     await run;
@@ -185,7 +206,7 @@ describe("runBookmarklet: the status box", () => {
   it("closing the box stops the run: nothing more is posted and the listener is gone", async () => {
     const s = setup();
     const run = runBookmarklet(CONFIG, s.env);
-    (s.document.querySelector('#wlo-bookmarklet-status button[aria-label="Close"]') as HTMLElement).click();
+    (s.document.querySelector('#wlo-bookmarklet-status button[aria-label="Close the Watch Later import box"]') as HTMLElement).click();
     await run;
     s.ready();
     expect(s.document.querySelectorAll("#wlo-bookmarklet-status")).toHaveLength(0);
@@ -206,5 +227,208 @@ describe("runBookmarklet: the status box", () => {
     // The first run was stopped, so only the second sent a list.
     expect(s.posted().filter((m) => m.type === "wlo:list")).toHaveLength(1);
     expect(s.document.querySelectorAll("#wlo-bookmarklet-status")).toHaveLength(1);
+  });
+});
+
+const CLOSE = '#wlo-bookmarklet-status button[aria-label="Close the Watch Later import box"]';
+const STOPPED = "Stopped on the YouTube tab. Nothing was imported.";
+
+describe("runBookmarklet: an app tab that comes back (Ra1)", () => {
+  it("Ra1: a second ready, once the list is built and nothing has come back, gets the list again", async () => {
+    const s = setup();
+    s.clock.at(2_000, () => s.ready());
+    s.clock.at(3_000, () => s.received());
+    const run = runBookmarklet(CONFIG, s.env);
+    s.ready();
+    await run;
+    expect(s.posted().map((m) => m.type)).toEqual(["wlo:progress", "wlo:list", "wlo:list"]);
+    expect(s.boxText()).toContain("Done. 12 videos sent");
+  });
+
+  it("Ra1: a second ready before the list exists gets the latest progress", async () => {
+    const s = setup();
+    s.clock.at(100, () => s.ready());
+    const run = runBookmarklet(CONFIG, s.env);
+    s.ready();
+    await run;
+    expect(s.posted().map((m) => m.type)).toEqual(["wlo:progress", "wlo:progress", "wlo:list"]);
+  });
+
+  it("Ra1: a ready after received is answered with nothing", async () => {
+    const s = setup();
+    s.clock.at(1_000, () => s.received());
+    s.clock.at(2_000, () => s.ready());
+    const run = runBookmarklet(CONFIG, s.env);
+    s.ready();
+    await run;
+    s.ready();
+    expect(s.posted().map((m) => m.type)).toEqual(["wlo:progress", "wlo:list"]);
+  });
+
+  it("Ra1: stops waiting for received after 10 seconds, says the app did not confirm, and offers the copy", async () => {
+    const s = setup();
+    const run = runBookmarklet(CONFIG, s.env);
+    s.ready();
+    await run;
+    expect(s.clock.elapsed()).toBeGreaterThanOrEqual(10_000);
+    expect(s.clock.elapsed()).toBeLessThan(11_000);
+    expect(s.posted().filter((m) => m.type === "wlo:list")).toHaveLength(1);
+    expect(s.boxText()).toContain("did not confirm");
+    expect(s.boxText()).toContain("12 videos");
+    expect(s.button("Copy the list")).toBeDefined();
+  });
+
+  it("Ra1: stops waiting for received as soon as the app tab is closed", async () => {
+    const s = setup();
+    s.clock.at(1_000, () => {
+      s.tab.closed = true;
+    });
+    const run = runBookmarklet(CONFIG, s.env);
+    s.ready();
+    await run;
+    expect(s.clock.elapsed()).toBeLessThan(2_000);
+    expect(s.boxText()).toContain("did not confirm");
+    expect(s.button("Copy the list")).toBeDefined();
+  });
+
+  it("Ra1: a received that comes after the limit still ends the run as a success", async () => {
+    const s = setup();
+    const run = runBookmarklet(CONFIG, s.env);
+    s.ready();
+    await run;
+    expect(s.button("Copy the list")).toBeDefined();
+    s.received();
+    expect(s.boxText()).toContain("Done. 12 videos sent");
+    expect(s.button("Copy the list")).toBeUndefined();
+  });
+
+  it("Ra1: a ready that first comes after the box fell back to the copy gets the list, and received ends it", async () => {
+    const s = setup();
+    await runBookmarklet(CONFIG, s.env);
+    expect(s.boxText()).toContain("did not answer");
+    expect(s.tab.postMessage).not.toHaveBeenCalled();
+    s.ready();
+    expect(s.posted().map((m) => m.type)).toEqual(["wlo:list"]);
+    expect(s.button("Copy the list")).toBeDefined();
+    s.received();
+    expect(s.boxText()).toContain("Done. 12 videos sent");
+    expect(s.button("Copy the list")).toBeUndefined();
+  });
+
+  it("Ra1: a refusal after the fallback shows the app's reasons", async () => {
+    const s = setup();
+    await runBookmarklet(CONFIG, s.env);
+    s.ready();
+    s.received(false);
+    expect(s.boxText()).toContain("did not accept");
+  });
+});
+
+describe("runBookmarklet: closing the box tells the app tab (Ra2)", () => {
+  const close = (s: ReturnType<typeof setup>) => (s.document.querySelector(CLOSE) as HTMLElement).click();
+
+  it("Ra2: closing the box after ready posts one error saying nothing was imported", async () => {
+    const s = setup();
+    const run = runBookmarklet(CONFIG, s.env);
+    s.ready();
+    close(s);
+    await run;
+    const errors = s.posted().filter((m) => m.type === "wlo:error");
+    expect(errors).toEqual([{ type: "wlo:error", message: STOPPED }]);
+    expect(s.tab.postMessage.mock.calls.at(-1)?.[1]).toBe(APP_ORIGIN);
+    // The listener is gone, so a later ready is not answered.
+    s.ready();
+    expect(s.posted().filter((m) => m.type === "wlo:error")).toHaveLength(1);
+  });
+
+  it("Ra2: closing the box before any ready posts nothing", async () => {
+    const s = setup();
+    const run = runBookmarklet(CONFIG, s.env);
+    close(s);
+    await run;
+    expect(s.tab.postMessage).not.toHaveBeenCalled();
+  });
+
+  it("Ra2: closing the box after received posts nothing more", async () => {
+    const s = setup();
+    s.clock.at(1_000, () => s.received());
+    const run = runBookmarklet(CONFIG, s.env);
+    s.ready();
+    await run;
+    const before = s.tab.postMessage.mock.calls.length;
+    close(s);
+    expect(s.tab.postMessage).toHaveBeenCalledTimes(before);
+  });
+
+  it("Ra2: a second click on the bookmark tells the first run's tab", async () => {
+    const s = setup();
+    const first = runBookmarklet(CONFIG, s.env);
+    s.ready();
+    const second = runBookmarklet(CONFIG, s.env);
+    expect(s.posted().filter((m) => m.type === "wlo:error")).toEqual([{ type: "wlo:error", message: STOPPED }]);
+    await Promise.all([first, second]);
+  });
+
+  it("Ra2: a run that already told the tab it failed does not say it again on close", async () => {
+    const s = setup({ pageSize: 5 });
+    const run = runBookmarklet(CONFIG, s.env);
+    s.ready();
+    await run;
+    expect(s.posted().filter((m) => m.type === "wlo:error")).toHaveLength(1);
+    close(s);
+    expect(s.posted().filter((m) => m.type === "wlo:error")).toHaveLength(1);
+  });
+});
+
+describe("runBookmarklet: another page opened during the scroll (Ra4)", () => {
+  const OTHER_PLAYLIST = "/playlist?list=PLsomethingElse";
+
+  it("Ra4: a playlist opened during the scroll is not sent; the ready tab is told", async () => {
+    const s = setup();
+    s.clock.at(100, () => s.win.history.pushState({}, "", OTHER_PLAYLIST));
+    const run = runBookmarklet(CONFIG, s.env);
+    s.ready();
+    await run;
+    const types = s.posted().map((m) => m.type);
+    expect(types).not.toContain("wlo:list");
+    expect(types.at(-1)).toBe("wlo:error");
+    expect((s.posted().at(-1) as { message?: string }).message).toContain("Open your Watch Later list");
+    expect(s.boxText()).toContain("Open your Watch Later list");
+    expect(s.button("Copy the list")).toBeUndefined();
+  });
+
+  it("Ra4: a tab that says ready only afterwards is told too, and gets no list", async () => {
+    const s = setup();
+    s.clock.at(100, () => s.win.history.pushState({}, "", OTHER_PLAYLIST));
+    await runBookmarklet(CONFIG, s.env);
+    expect(s.tab.postMessage).not.toHaveBeenCalled();
+    s.ready();
+    expect(s.posted().map((m) => m.type)).toEqual(["wlo:error"]);
+  });
+});
+
+describe("runBookmarklet: the progress message (Ra6)", () => {
+  it("Ra6: more rows loaded than the header says leaves total out of the message and the box", async () => {
+    const s = setup();
+    const total = s.document.querySelector("ytd-playlist-byline-renderer .metadata-stats span") as HTMLElement;
+    total.textContent = "10";
+    const run = runBookmarklet(CONFIG, s.env);
+    expect(s.boxText()).toBe("Loading your list: 12 so far");
+    s.ready();
+    await run;
+    expect(s.posted()[0]).toEqual({ type: "wlo:progress", loaded: 12 });
+  });
+});
+
+describe("runBookmarklet: the button takes focus (Ra3)", () => {
+  it("Ra3: the Copy the list button has focus when it appears, and clicking it still copies", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    const s = setup({ blocked: true, clipboard: writeText });
+    await runBookmarklet(CONFIG, s.env);
+    const button = s.button("Copy the list");
+    expect(button).toBeDefined();
+    expect(s.document.activeElement).toBe(button);
+    button?.click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
   });
 });
