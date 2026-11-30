@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { Video } from "shared";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { sampleLibrary } from "./data/sample";
 import { formatDuration } from "./lib/duration";
@@ -10,6 +10,7 @@ import { DEFAULT_VIEW_STATE } from "./lib/viewState";
 const SAMPLE = sampleLibrary.videos;
 
 beforeEach(() => window.history.replaceState(null, "", "/"));
+afterEach(() => vi.restoreAllMocks());
 
 function chip(row: string, name: RegExp) {
   return within(screen.getByRole("group", { name: row })).getByRole("button", { name });
@@ -179,5 +180,155 @@ describe("App", () => {
     expect(screen.getByText("Watched")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Hide watched"));
     expect(headerCount()).toBe(1);
+  });
+});
+
+describe("pre-QA2 fixes (M1-S)", () => {
+  const pickerRegion = () => screen.getByRole("region", { name: "I have some minutes" });
+  const minutesInput = () => screen.getByRole("spinbutton") as HTMLInputElement;
+  const searchBox = () => screen.getByRole("searchbox") as HTMLInputElement;
+  const fewVideos = [video("a", 600), video("b", 1200), video("c", 3000)];
+
+  it("S1: Suggest keeps the picker, its focus and its live region instead of remounting them", () => {
+    render(<App videos={fewVideos} />);
+    const input = minutesInput();
+    const live = pickerRegion().querySelector("[aria-live]");
+    expect(live).not.toBeNull();
+    expect(live?.textContent).toBe("");
+    fireEvent.change(input, { target: { value: "20" } });
+    input.focus();
+    fireEvent.submit(input.form as HTMLFormElement);
+    expect(minutesInput()).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(pickerRegion().querySelector("[aria-live]")).toBe(live);
+    expect(live?.textContent).toContain("Video b");
+  });
+
+  it("S1: pressing the Suggest button leaves the picker's input in place with its value", () => {
+    render(<App videos={fewVideos} />);
+    const input = minutesInput();
+    fireEvent.change(input, { target: { value: "20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Suggest" }));
+    expect(minutesInput()).toBe(input);
+    expect(input.value).toBe("20");
+  });
+
+  it("S2: Clear search returns focus to the search box", () => {
+    render(<App />);
+    fireEvent.change(searchBox(), { target: { value: "moon" } });
+    const clear = screen.getByRole("button", { name: "Clear search" });
+    clear.focus();
+    fireEvent.click(clear);
+    expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+    expect(document.activeElement).toBe(searchBox());
+  });
+
+  it("S2: Clear filters returns focus to the search box", () => {
+    render(<App />);
+    fireEvent.change(searchBox(), { target: { value: "zzzzqqqq" } });
+    const clear = screen.getByRole("button", { name: "Clear filters" });
+    clear.focus();
+    fireEvent.click(clear);
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+    expect(document.activeElement).toBe(searchBox());
+  });
+
+  it("S2: the picker's Clear returns focus to the minutes input and empties it", () => {
+    render(<App videos={fewVideos} />);
+    fireEvent.change(minutesInput(), { target: { value: "20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Suggest" }));
+    const clear = screen.getByRole("button", { name: "Clear" });
+    clear.focus();
+    fireEvent.click(clear);
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+    expect(document.activeElement).toBe(minutesInput());
+    expect(minutesInput().value).toBe("");
+  });
+
+  it("S3: a throwing history.replaceState does not break the page", () => {
+    vi.spyOn(window.history, "replaceState").mockImplementation(() => {
+      throw new DOMException("Too many calls", "SecurityError");
+    });
+    render(<App />);
+    const all = headerCount();
+    fireEvent.click(chip("Genre", /^Technology/));
+    expect(headerCount()).toBe(filterVideos(SAMPLE, { ...DEFAULT_VIEW_STATE, genres: ["Technology"] }).length);
+    expect(headerCount()).toBeLessThan(all);
+    expect(cards().length).toBe(headerCount());
+  });
+
+  describe("S4: channel filter chip", () => {
+    const channelId = SAMPLE[0].channelId;
+    const name = SAMPLE[0].channelName;
+    const inChannel = filterVideos(SAMPLE, { ...DEFAULT_VIEW_STATE, channelIds: [channelId] }).length;
+    const everything = filterVideos(SAMPLE, DEFAULT_VIEW_STATE).length;
+
+    it("shows the channel's name, and removing it restores the full count", () => {
+      expect(inChannel).toBeLessThan(everything);
+      window.history.replaceState(null, "", `/?channel=${encodeURIComponent(channelId)}`);
+      render(<App />);
+      expect(screen.getByText(`Channel: ${name}`)).toBeTruthy();
+      expect(headerCount()).toBe(inChannel);
+      fireEvent.click(screen.getByRole("button", { name: `Remove channel filter ${name}` }));
+      expect(screen.queryByText(`Channel: ${name}`)).toBeNull();
+      expect(headerCount()).toBe(everything);
+      expect(window.location.search).toBe("");
+    });
+
+    it("shows the id itself for a channel that no video has, and nothing without ?channel", () => {
+      window.history.replaceState(null, "", "/?channel=UC-nobody");
+      render(<App />);
+      expect(screen.getByText("Channel: UC-nobody")).toBeTruthy();
+      expect(screen.getByText("Nothing matches these filters")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Remove channel filter UC-nobody" }));
+      expect(headerCount()).toBe(everything);
+    });
+
+    it("keeps the other channel when one of two is removed", () => {
+      const other = SAMPLE.find((v) => v.channelId !== channelId) as Video;
+      window.history.replaceState(null, "", `/?channel=${encodeURIComponent(channelId)}&channel=${encodeURIComponent(other.channelId)}`);
+      render(<App />);
+      fireEvent.click(screen.getByRole("button", { name: `Remove channel filter ${name}` }));
+      expect(screen.getByText(`Channel: ${other.channelName}`)).toBeTruthy();
+      expect(screen.queryByText(`Channel: ${name}`)).toBeNull();
+      expect(window.location.search).toBe(`?channel=${encodeURIComponent(other.channelId)}`);
+    });
+
+    it("shows no channel chip when no channel is chosen", () => {
+      render(<App />);
+      expect(screen.queryByText(/^Channel: /)).toBeNull();
+    });
+  });
+
+  it("S5: a number the address bar cannot hold leaves Suggest disabled", () => {
+    render(<App videos={fewVideos} />);
+    const suggest = screen.getByRole("button", { name: "Suggest" }) as HTMLButtonElement;
+    fireEvent.change(minutesInput(), { target: { value: "99999999999999999999" } });
+    expect(suggest.disabled).toBe(true);
+    fireEvent.change(minutesInput(), { target: { value: "1.5" } });
+    expect(suggest.disabled).toBe(true);
+    fireEvent.change(minutesInput(), { target: { value: "45" } });
+    expect(suggest.disabled).toBe(false);
+  });
+
+  it("S8: Clear filters keeps group, sort and the minutes, and brings the cards back", () => {
+    render(<App />);
+    setSelect("Group by", "channel");
+    setSelect("Sort", "shortest");
+    fireEvent.change(minutesInput(), { target: { value: "30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Suggest" }));
+    fireEvent.click(chip("Genre", /^Technology/));
+    fireEvent.click(screen.getByLabelText("Hide watched"));
+    fireEvent.change(searchBox(), { target: { value: "zzzzqqqq" } });
+    expect(cards().length).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(cards().length).toBeGreaterThan(0);
+    expect((screen.getByLabelText("Group by") as HTMLSelectElement).value).toBe("channel");
+    expect((screen.getByLabelText("Sort") as HTMLSelectElement).value).toBe("shortest");
+    expect(minutesInput().value).toBe("30");
+    expect(searchBox().value).toBe("");
+    expect(chip("Genre", /^All/).getAttribute("aria-pressed")).toBe("true");
+    expect((screen.getByLabelText("Hide watched") as HTMLInputElement).checked).toBe(false);
+    expect(window.location.search).toBe("?group=channel&sort=shortest&minutes=30");
   });
 });

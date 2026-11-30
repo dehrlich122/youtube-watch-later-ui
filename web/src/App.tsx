@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { Video } from "shared";
 import { EmptyState } from "./components/EmptyState";
 import { FilterPanel } from "./components/FilterPanel";
@@ -15,6 +15,7 @@ export function App({ videos = sampleLibrary.videos }: { videos?: Video[] }) {
   const [state, setState] = useViewState();
   // Which candidate "Another" is on; any change to the view starts again from the first.
   const [attempt, setAttempt] = useState(0);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const change = useCallback(
     (patch: Partial<ViewState>) => {
@@ -23,9 +24,17 @@ export function App({ videos = sampleLibrary.videos }: { videos?: Video[] }) {
     },
     [setState],
   );
+  // "Clear filters" removes what narrows the list; how it is shown (group, sort) and the picker's minutes stay.
   const clearFilters = useCallback(() => {
     setAttempt(0);
-    setState(DEFAULT_VIEW_STATE);
+    setState((current) => ({
+      ...DEFAULT_VIEW_STATE,
+      group: current.group,
+      sort: current.sort,
+      minutes: current.minutes,
+    }));
+    // The button that was pressed leaves with the empty state, so the cursor goes to the search box instead.
+    searchRef.current?.focus();
   }, [setState]);
 
   const shown = useMemo(() => sortVideos(filterVideos(videos, state), state.sort), [videos, state]);
@@ -37,10 +46,9 @@ export function App({ videos = sampleLibrary.videos }: { videos?: Video[] }) {
   return (
     <main className="page">
       <Header count={count} totalSeconds={totalSeconds} />
-      <SearchBox value={state.search} onChange={(search) => change({ search })} />
-      <FilterPanel state={state} counts={counts} onChange={change} />
+      <SearchBox value={state.search} inputRef={searchRef} onChange={(search) => change({ search })} />
+      <FilterPanel state={state} counts={counts} videos={videos} onChange={change} />
       <MinutesPicker
-        key={state.minutes === null ? "off" : "on"}
         minutes={state.minutes}
         pick={pick}
         onSuggest={(minutes) => change({ minutes })}

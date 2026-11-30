@@ -61,8 +61,13 @@ export function decodeViewState(query: string): ViewState {
     hideWatched: params.get("watched") === "hide",
     group: oneOf(params.get("group"), GROUP_KEYS) ?? DEFAULT_VIEW_STATE.group,
     sort: oneOf(params.get("sort"), SORT_KEYS) ?? DEFAULT_VIEW_STATE.sort,
-    minutes: /^\d+$/.test(params.get("minutes") ?? "") && Number.isSafeInteger(minutes) && minutes > 0 ? minutes : null,
+    minutes: /^\d+$/.test(params.get("minutes") ?? "") && isValidMinutes(minutes) ? minutes : null,
   };
+}
+
+/** True for a whole number above zero that survives a trip through the address bar (a safe integer). */
+export function isValidMinutes(minutes: number): boolean {
+  return Number.isSafeInteger(minutes) && minutes > 0;
 }
 
 /** The value if it is one of the allowed ones, else null. */

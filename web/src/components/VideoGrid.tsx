@@ -1,5 +1,5 @@
 import type { VideoGroup } from "../lib/library";
-import { formatCountAndTime } from "./totalTime";
+import { formatCountAndTime } from "../lib/totalTime";
 import { VideoCard } from "./VideoCard";
 
 interface VideoGridProps {
@@ -15,7 +15,7 @@ export function VideoGrid({ groups, titled }: VideoGridProps) {
         <section key={group.key} aria-label={titled ? undefined : "Videos"}>
           {titled ? (
             <h2 className="section__title">
-              {group.label}
+              <span className="section__name">{group.label}</span>
               <span className="section__totals">{formatCountAndTime(group.count, group.totalSeconds)}</span>
             </h2>
           ) : null}
