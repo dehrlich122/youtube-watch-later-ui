@@ -1,6 +1,6 @@
 // The stored list and log as the page holds them: what an unreadable log offers, and following another tab's writes.
 import { act, renderHook } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { IMPORT_LOG_STORAGE_KEY, saveImportLog } from "./importLog";
 import { libraryOf, payloadOf, refusingStore, storedVideo, T0, T1 } from "./importTestBuilders";
 import { LIBRARY_STORAGE_KEY, loadLibrary, memoryStore, saveLibrary } from "./storage";
@@ -142,11 +142,14 @@ describe("Rb2: another tab's import", () => {
   });
 
   it("stops listening when the page goes away", () => {
-    const store = memoryStore();
-    const { result, unmount } = renderHook(() => useLibrary(store));
+    const added = vi.spyOn(window, "addEventListener");
+    const removed = vi.spyOn(window, "removeEventListener");
+    const { unmount } = renderHook(() => useLibrary(memoryStore()));
+    const handler = added.mock.calls.find((call) => call[0] === "storage")?.[1];
+    expect(handler).toBeTypeOf("function");
+    expect(removed).not.toHaveBeenCalledWith("storage", handler);
     unmount();
-    saveLibrary(store, libraryOf([storedVideo("aaaaaaaaaaa")]));
-    otherTabWrites(LIBRARY_STORAGE_KEY);
-    expect(result.current.library).toBeNull();
+    expect(removed).toHaveBeenCalledWith("storage", handler);
+    vi.restoreAllMocks();
   });
 });

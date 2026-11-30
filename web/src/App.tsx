@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Video } from "shared";
 import { EmptyState } from "./components/EmptyState";
 import { FilterPanel } from "./components/FilterPanel";
@@ -43,7 +43,18 @@ export function App({ videos, imported, store, bookmarkletLink = "" }: AppProps)
   // The hand-off and what it said live here, not on the Import page: a list that arrives while the list page is
   // showing is still taken, and the Import page shows the summary when the person gets there.
   const [status, setStatus] = useState<ImportStatus>({ kind: "idle" });
-  useHandoff((value) => library.receive(value, "tab"), setStatus);
+  // An accepted import stays until a newer list or the paste box replaces it: a late error or progress message
+  // (the box closed on YouTube after the paste fallback, say) does not undo what was imported.
+  const showStatus = useCallback(
+    (next: ImportStatus) => setStatus((current) => (next.kind !== "done" && isAccepted(current) ? current : next)),
+    [],
+  );
+  useHandoff((value) => library.receive(value, "tab"), showStatus);
+  // The summary is about the stored list: once that list is gone (forgotten here or in another tab) it goes too.
+  const stored = library.library !== null;
+  useEffect(() => {
+    if (!stored) setStatus((current) => (isAccepted(current) ? { kind: "idle" } : current));
+  }, [stored]);
   const importPasted = (text: string) => setStatus({ kind: "done", outcome: library.receiveText(text) });
   if (page === "import") {
     return <ImportPage bookmarkletLink={bookmarkletLink} store={library} status={status} onPaste={importPasted} onGo={go} />;
@@ -56,6 +67,10 @@ export function App({ videos, imported, store, bookmarkletLink = "" }: AppProps)
       onGo={go}
     />
   );
+}
+
+function isAccepted(status: ImportStatus): boolean {
+  return status.kind === "done" && status.outcome.ok;
 }
 
 interface ListPageProps {
