@@ -57,7 +57,7 @@ export const GROUP_LABELS: Record<GroupKey, string> = {
 export const MISSING_KEY = "none";
 
 /** Section titles for the videos that lack the field being grouped on. */
-const MISSING_LABELS: Record<Exclude<GroupKey, "none">, string> = {
+export const MISSING_LABELS: Record<Exclude<GroupKey, "none">, string> = {
   genre: "No genre yet",
   format: "No format yet",
   length: "No length",
@@ -177,14 +177,18 @@ export function filterVideos(videos: Video[], filters: Filters): Video[] {
  * Videos that lack the field sorted on (no `uploadedAt` for the two upload sorts, no `lengthSeconds` for shortest
  * and longest) come after all the others in both directions, in the tie order among themselves. `firstSeenAt` is
  * never missing.
+ *
+ * In the two "saved" sorts, videos with the same `firstSeenAt` (everything from one import has the same one) come
+ * in `position` order, lowest first in both directions, before the title tie-break, so a first import shows in
+ * Watch Later order. A video without a position comes after those that have one.
  */
 export function sortVideos(videos: Video[], sort: SortKey): Video[] {
   const primary = (a: Video, b: Video): number => {
     switch (sort) {
       case "saved-newest":
-        return compareText(b.firstSeenAt, a.firstSeenAt);
+        return compareText(b.firstSeenAt, a.firstSeenAt) || byPosition(a, b);
       case "saved-oldest":
-        return compareText(a.firstSeenAt, b.firstSeenAt);
+        return compareText(a.firstSeenAt, b.firstSeenAt) || byPosition(a, b);
       case "uploaded-newest":
         return missingLast(a.uploadedAt, b.uploadedAt, (x, y) => compareText(y, x));
       case "uploaded-oldest":
@@ -293,9 +297,13 @@ export function pickForMinutes(videos: Video[], minutes: number, attempt: number
  * flag; an empty list has none of them. The browse view hides the controls for a field no video has (M2
  * decision 1 a): the genre and format chips and groupings, the two upload-date sorts, grouping by channel.
  */
-export function presentFields(_videos: Video[]): PresentFields {
-  // M2-3: implement, with tests in library.test.ts.
-  throw new Error("not implemented");
+export function presentFields(videos: Video[]): PresentFields {
+  return {
+    genre: videos.some((video) => video.genre !== undefined),
+    format: videos.some((video) => video.format !== undefined),
+    uploadedAt: videos.some((video) => video.uploadedAt !== undefined),
+    channel: videos.some((video) => video.channelName !== undefined || video.channelId !== undefined),
+  };
 }
 
 const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
@@ -326,6 +334,11 @@ function latestChannelNames(videos: Video[]): Map<string, string> {
     }
   }
   return new Map([...latest].map(([key, video]) => [key, video.channelName ?? MISSING_LABELS.channel]));
+}
+
+/** Lowest `position` first; a video without one comes after those with one. */
+function byPosition(a: Video, b: Video): number {
+  return missingLast(a.position, b.position, (x, y) => x - y);
 }
 
 function byTitleThenId(a: Video, b: Video): number {

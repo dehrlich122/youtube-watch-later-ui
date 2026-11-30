@@ -7,12 +7,31 @@ import { MinutesPicker } from "./components/MinutesPicker";
 import { SearchBox } from "./components/SearchBox";
 import { VideoGrid } from "./components/VideoGrid";
 import { sampleLibrary } from "./data/sample";
-import { chipCounts, filterVideos, groupVideos, pickForMinutes, sortVideos, totals } from "./lib/library";
+import {
+  chipCounts,
+  filterVideos,
+  groupVideos,
+  pickForMinutes,
+  presentFields,
+  sortVideos,
+  totals,
+} from "./lib/library";
+import { resolveViewState } from "./lib/listView";
 import { useViewState } from "./lib/useViewState";
 import { DEFAULT_VIEW_STATE, type ViewState } from "./lib/viewState";
 
-export function App({ videos = sampleLibrary.videos }: { videos?: Video[] }) {
-  const [state, setState] = useViewState();
+interface AppProps {
+  /** The list to browse; the sample when not given. */
+  videos?: Video[];
+  /** True when `videos` is an imported list rather than the sample: no "Sample data" banner, and cards link to YouTube. */
+  imported?: boolean;
+}
+
+export function App({ videos = sampleLibrary.videos, imported = false }: AppProps) {
+  // What the person chose, as kept in the address bar; `state` is what this list can show of it.
+  const [chosen, setState] = useViewState();
+  const present = useMemo(() => presentFields(videos), [videos]);
+  const state = useMemo(() => resolveViewState(chosen, present), [chosen, present]);
   // Which candidate "Another" is on; any change to the view starts again from the first.
   const [attempt, setAttempt] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -45,17 +64,18 @@ export function App({ videos = sampleLibrary.videos }: { videos?: Video[] }) {
 
   return (
     <main className="page">
-      <Header count={count} totalSeconds={totalSeconds} />
+      <Header count={count} totalSeconds={totalSeconds} sample={!imported} />
       <SearchBox value={state.search} inputRef={searchRef} onChange={(search) => change({ search })} />
-      <FilterPanel state={state} counts={counts} videos={videos} onChange={change} />
+      <FilterPanel state={state} counts={counts} videos={videos} present={present} onChange={change} />
       <MinutesPicker
         minutes={state.minutes}
         pick={pick}
+        imported={imported}
         onSuggest={(minutes) => change({ minutes })}
         onAnother={() => setAttempt((current) => current + 1)}
         onClear={() => change({ minutes: null })}
       />
-      {count === 0 ? <EmptyState onClear={clearFilters} /> : <VideoGrid groups={groups} titled={state.group !== "none"} />}
+      {count === 0 ? <EmptyState onClear={clearFilters} /> : <VideoGrid groups={groups} titled={state.group !== "none"} imported={imported} />}
     </main>
   );
 }
