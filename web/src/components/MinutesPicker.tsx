@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { formatDuration } from "../lib/duration";
 import type { MinutesPick } from "../lib/library";
+import { isValidMinutes } from "../lib/viewState";
 
 interface MinutesPickerProps {
   /** The N in "I have N minutes", or null while the picker is not in use. */
@@ -14,8 +15,9 @@ interface MinutesPickerProps {
 
 export function MinutesPicker({ minutes, pick, onSuggest, onAnother, onClear }: MinutesPickerProps) {
   const [draft, setDraft] = useState(minutes === null ? "" : String(minutes));
+  const inputRef = useRef<HTMLInputElement>(null);
   const parsed = Number(draft);
-  const valid = Number.isInteger(parsed) && parsed > 0;
+  const valid = isValidMinutes(parsed);
 
   return (
     <section className="picker" aria-label="I have some minutes">
@@ -29,6 +31,7 @@ export function MinutesPicker({ minutes, pick, onSuggest, onAnother, onClear }: 
         <label className="field field--inline">
           <span className="field__label">I have</span>
           <input
+            ref={inputRef}
             className="field__control picker__input"
             type="number"
             min={1}
@@ -42,37 +45,41 @@ export function MinutesPicker({ minutes, pick, onSuggest, onAnother, onClear }: 
           Suggest
         </button>
       </form>
-      {minutes !== null ? (
-        <div className="picker__result" aria-live="polite">
-          {pick ? (
-            <>
-              <p className="picker__title">{pick.video.title}</p>
-              <p className="picker__meta">
-                {pick.video.channelName} · {formatDuration(pick.video.lengthSeconds)} · {pick.index + 1} of {pick.of}
-              </p>
-            </>
-          ) : (
-            <p className="picker__title">Nothing fits in {minutes} minutes with these filters</p>
-          )}
-          <div className="picker__actions">
-            {pick && pick.of > 1 ? (
-              <button type="button" className="button" onClick={onAnother}>
-                Another
+      {/* Always in the page, so a screen reader is already watching it when the first suggestion arrives. */}
+      <div aria-live="polite">
+        {minutes !== null ? (
+          <div className="picker__result">
+            {pick ? (
+              <>
+                <p className="picker__title">{pick.video.title}</p>
+                <p className="picker__meta">
+                  {pick.video.channelName} · {formatDuration(pick.video.lengthSeconds)} · {pick.index + 1} of {pick.of}
+                </p>
+              </>
+            ) : (
+              <p className="picker__title">Nothing fits in {minutes} minutes with these filters</p>
+            )}
+            <div className="picker__actions">
+              {pick && pick.of > 1 ? (
+                <button type="button" className="button" onClick={onAnother}>
+                  Another
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  setDraft("");
+                  onClear();
+                  inputRef.current?.focus();
+                }}
+              >
+                Clear
               </button>
-            ) : null}
-            <button
-              type="button"
-              className="button"
-              onClick={() => {
-                setDraft("");
-                onClear();
-              }}
-            >
-              Clear
-            </button>
+            </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
     </section>
   );
 }

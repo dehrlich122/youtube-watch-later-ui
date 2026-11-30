@@ -1,4 +1,5 @@
-import { FORMATS, GENRES, type Format } from "shared";
+import { FORMATS, GENRES, type Format, type Video } from "shared";
+import { genreColorVar } from "../lib/genreColor";
 import {
   type ChipCounts,
   GROUP_KEYS,
@@ -9,19 +10,21 @@ import {
   SORT_LABELS,
 } from "../lib/library";
 import type { ViewState } from "../lib/viewState";
+import { ChannelChips } from "./ChannelChips";
 import { ChipRow } from "./ChipRow";
-import { genreColorVar } from "./genreColor";
 import { SelectField } from "./SelectField";
 
 interface FilterPanelProps {
   state: ViewState;
   counts: ChipCounts;
+  /** Where the names of the channels in `state.channelIds` come from. */
+  videos: Video[];
   onChange: (patch: Partial<ViewState>) => void;
 }
 
 const SEVERAL_FORMATS = "several";
 
-export function FilterPanel({ state, counts, onChange }: FilterPanelProps) {
+export function FilterPanel({ state, counts, videos, onChange }: FilterPanelProps) {
   const formatOptions = [
     { value: "", label: "Any format" },
     ...FORMATS.map((format) => ({ value: format, label: `${format} (${counts.formats[format]})` })),
@@ -53,6 +56,11 @@ export function FilterPanel({ state, counts, onChange }: FilterPanelProps) {
         }))}
         selected={state.lengths}
         onChange={(lengths) => onChange({ lengths })}
+      />
+      <ChannelChips
+        channelIds={state.channelIds}
+        videos={videos}
+        onRemove={(id) => onChange({ channelIds: state.channelIds.filter((channelId) => channelId !== id) })}
       />
       <div className="controls">
         <SelectField

@@ -1,7 +1,7 @@
 import { FORMATS, GENRES } from "shared";
 import { describe, expect, it } from "vitest";
 import { GROUP_KEYS, LENGTH_BUCKETS, SORT_KEYS } from "./library";
-import { DEFAULT_VIEW_STATE, type ViewState, decodeViewState, encodeViewState } from "./viewState";
+import { DEFAULT_VIEW_STATE, type ViewState, decodeViewState, encodeViewState, isValidMinutes } from "./viewState";
 
 const state = (over: Partial<ViewState>): ViewState => ({ ...DEFAULT_VIEW_STATE, ...over });
 
@@ -161,6 +161,24 @@ describe("decodeViewState", () => {
     expect(decodeViewState("__proto__=x&constructor=y")).toEqual(DEFAULT_VIEW_STATE);
     expect(() => decodeViewState(undefined as unknown as string)).not.toThrow();
     expect(() => decodeViewState(null as unknown as string)).not.toThrow();
+  });
+});
+
+describe("isValidMinutes", () => {
+  it("S5: accepts whole numbers above zero that are safe integers", () => {
+    for (const ok of [1, 45, 120, Number.MAX_SAFE_INTEGER]) expect(isValidMinutes(ok), String(ok)).toBe(true);
+  });
+
+  it("S5: rejects zero, negatives, fractions, non-numbers and numbers too big to survive the address bar", () => {
+    for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number("99999999999999999999"), 2 ** 53]) {
+      expect(isValidMinutes(bad), String(bad)).toBe(false);
+    }
+  });
+
+  it("S5: every accepted value survives encode then decode", () => {
+    for (const minutes of [1, 45, Number.MAX_SAFE_INTEGER]) {
+      expect(decodeViewState(encodeViewState(state({ minutes }))).minutes).toBe(minutes);
+    }
   });
 });
 

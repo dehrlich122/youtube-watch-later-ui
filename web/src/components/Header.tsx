@@ -1,4 +1,4 @@
-import { formatCountAndTime } from "./totalTime";
+import { formatCountAndTime } from "../lib/totalTime";
 
 interface HeaderProps {
   count: number;

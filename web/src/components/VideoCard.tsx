@@ -1,6 +1,6 @@
 import type { Video } from "shared";
 import { formatDuration } from "../lib/duration";
-import { genreColorVar } from "./genreColor";
+import { genreColorVar } from "../lib/genreColor";
 
 export function VideoCard({ video }: { video: Video }) {
   return (

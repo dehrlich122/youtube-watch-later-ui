@@ -6,7 +6,12 @@ export function useViewState(): [ViewState, Dispatch<SetStateAction<ViewState>>]
   const [state, setState] = useState(() => decodeViewState(window.location.search));
   useEffect(() => {
     const query = encodeViewState(state);
-    window.history.replaceState(null, "", query === "" ? window.location.pathname : `?${query}`);
+    try {
+      window.history.replaceState(null, "", query === "" ? window.location.pathname : `?${query}`);
+    } catch {
+      // Browsers throw when this is called too often (Safari allows 100 calls in 10 s). The view is still right on
+      // screen; only the address bar misses this one update, and the next change writes it again.
+    }
   }, [state]);
   return [state, setState];
 }

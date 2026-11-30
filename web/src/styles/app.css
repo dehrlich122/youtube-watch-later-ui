@@ -149,14 +149,10 @@ select {
   gap: var(--space-2);
 }
 
+/* Looks come from .field__control; this is only how the box shares the row with its Clear button. */
 .search__input {
   flex: 1 1 calc(var(--space-7) * 4);
   min-width: 0;
-  min-height: var(--tap);
-  padding: var(--space-1) var(--space-3);
-  border: var(--hairline) solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
 }
 
 /* Filters and chips */
@@ -209,8 +205,34 @@ select {
   font-weight: var(--weight-bold);
 }
 
+/* Dimmed by colour, not opacity: opacity would drop the text below 4.5:1 on a chip that still works. */
 .chip--empty {
-  opacity: 0.5;
+  color: var(--color-text-muted);
+}
+
+/* A channel the list is narrowed to: a label and a button to remove it, in one pill. */
+.chip--tag {
+  min-width: 0;
+  padding-right: var(--space-1);
+  cursor: default;
+}
+
+.chip__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--tap) - var(--space-2));
+  height: calc(var(--tap) - var(--space-2));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  cursor: pointer;
 }
 
 .chip__dot {
@@ -220,8 +242,12 @@ select {
 }
 
 .chip__count {
+  color: var(--color-text-muted);
   font-size: var(--text-sm);
-  opacity: 0.8;
+}
+
+.chip[aria-pressed="true"] .chip__count {
+  color: inherit;
 }
 
 .controls {
@@ -298,6 +324,12 @@ select {
   margin: 0 0 var(--space-3);
   font-size: var(--text-lg);
   line-height: var(--leading-tight);
+}
+
+/* A long unbroken channel name wraps instead of widening the page. */
+.section__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .section__totals {
