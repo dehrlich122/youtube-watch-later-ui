@@ -3,6 +3,7 @@ import type { Video } from "shared";
 import { EmptyState } from "./components/EmptyState";
 import { FilterPanel } from "./components/FilterPanel";
 import { Header } from "./components/Header";
+import { ImportPage } from "./components/ImportPage";
 import { MinutesPicker } from "./components/MinutesPicker";
 import { SearchBox } from "./components/SearchBox";
 import { VideoGrid } from "./components/VideoGrid";
@@ -17,17 +18,47 @@ import {
   totals,
 } from "./lib/library";
 import { resolveViewState } from "./lib/listView";
+import type { KeyValueStore } from "./lib/storage";
+import { type Page, useHashPage } from "./lib/useHashPage";
+import { browserStore, useLibrary } from "./lib/useLibrary";
 import { useViewState } from "./lib/useViewState";
 import { DEFAULT_VIEW_STATE, type ViewState } from "./lib/viewState";
 
 interface AppProps {
-  /** The list to browse; the sample when not given. */
+  /** Overrides the list to browse (tests); by default the stored list, or the sample when there is none. */
   videos?: Video[];
   /** True when `videos` is an imported list rather than the sample: no "Sample data" banner, and cards link to YouTube. */
   imported?: boolean;
+  /** Where the list is kept; the browser's local storage when not given. */
+  store?: KeyValueStore;
+  /** The bookmarklet's `javascript:` text for this build (empty when there is none), shown on the Import page. */
+  bookmarkletLink?: string;
 }
 
-export function App({ videos = sampleLibrary.videos, imported = false }: AppProps) {
+export function App({ videos, imported, store, bookmarkletLink = "" }: AppProps) {
+  const [kept] = useState(() => store ?? browserStore());
+  const library = useLibrary(kept);
+  const [page, go] = useHashPage();
+  if (page === "import") return <ImportPage bookmarkletLink={bookmarkletLink} store={library} onGo={go} />;
+  return (
+    <ListPage
+      videos={videos ?? library.library?.videos ?? sampleLibrary.videos}
+      imported={imported ?? library.library !== null}
+      notice={library.unreadable === null ? undefined : `The saved list could not be read, so the sample is shown. ${library.unreadable}`}
+      onGo={go}
+    />
+  );
+}
+
+interface ListPageProps {
+  videos: Video[];
+  imported: boolean;
+  /** A line under the header, e.g. that the saved list could not be read. */
+  notice?: string;
+  onGo: (page: Page) => void;
+}
+
+function ListPage({ videos, imported, notice, onGo }: ListPageProps) {
   // What the person chose, as kept in the address bar; `state` is what this list can show of it.
   const [chosen, setState] = useViewState();
   const present = useMemo(() => presentFields(videos), [videos]);
@@ -64,7 +95,8 @@ export function App({ videos = sampleLibrary.videos, imported = false }: AppProp
 
   return (
     <main className="page">
-      <Header count={count} totalSeconds={totalSeconds} sample={!imported} />
+      <Header count={count} totalSeconds={totalSeconds} sample={!imported} onGo={onGo} />
+      {notice ? <p className="notice">{notice}</p> : null}
       <SearchBox value={state.search} inputRef={searchRef} onChange={(search) => change({ search })} />
       <FilterPanel state={state} counts={counts} videos={videos} present={present} onChange={change} />
       <MinutesPicker
