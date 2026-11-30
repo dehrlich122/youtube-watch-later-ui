@@ -23,7 +23,12 @@ npm run dev:worker          # wrangler dev (reads worker/.dev.vars)
 npm run check               # typecheck + lint + dead code + duplication + tests + build; run before saying a task is done and before every commit
 npx vitest run worker/src/duration.test.ts -t "parses day-long"   # one test file / one test by name
 npm run typecheck           # the fast half, while iterating (also: lint, dead, dup, test, build)
+npm run e2e                 # Playwright (Chromium) on the built site; run `npm run build` first. Part of `check`.
 ```
+
+Two folders are not workspaces but are covered by every check: `e2e/` (the Playwright suite, its config and the
+static server it starts on ports 4317 and 4318) and `bookmarklet/fixtures/` (a hand-made Watch Later page with
+YouTube's real structure and invented videos, and `loadFixture` for jsdom tests).
 
 ## Definition of done
 
@@ -47,6 +52,11 @@ npm run typecheck           # the fast half, while iterating (also: lint, dead, 
 - Each workspace has its own `tsconfig.json` because the globals differ (DOM for `web` and `bookmarklet`, Workers
   types for `worker`, none at all for `shared`). A new workspace needs adding to the root `typecheck` script, `knip.json`, `.jscpd.json`,
   `biome.json` and `vitest.config.ts`, or the checks silently skip it.
+- The end-to-end run uses fixed ports, so two checks at once (two worktrees) collide at the `e2e` step. Specs are
+  named `*.spec.ts` so vitest leaves them alone; Playwright's config sits in `e2e/` because the root guard refuses
+  new root files.
+- The bookmarklet's links (`bookmarklet/dist/*.txt`) are built files and do not exist when tests, typecheck or
+  knip run. Nothing under `web/src` imports them: `web/vite.config.ts` reads one into `__BOOKMARKLET_LINK__`.
 - `npm` holds install scripts for approval (`allowScripts` in `package.json`). A new dependency with an install
   script needs `npm approve-scripts <pkg>`; ask the owner first.
 - jscpd only compares blocks of 8+ lines and 70+ tokens, so on small files it reports nothing. That is expected.
@@ -66,6 +76,7 @@ doc for the area you are about to change (a brief names it):
 | `docs/WORKFLOW.md` | the process: phases and gates, who does what, briefs, merges, the heavy passes |
 | `docs/PLAN.md` | the approved design: architecture, the three components, build order, what the owner sets up, known limits |
 | `docs/DEBUGGING.md` | where the logs and transcripts are, and how to look at the running web app, Worker and bookmarklet |
+| `docs/M2/watch-later-page.md` | the structure of YouTube's real Watch Later page (selectors, paging, the row's `data`), for anything that touches the bookmarklet's reading or the fixture |
 
 Add a row per area doc as they come to exist (architecture, UI, end-to-end checks). New gotchas for briefs go into
 those docs, not here.
