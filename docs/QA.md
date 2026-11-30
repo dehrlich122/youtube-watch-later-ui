@@ -48,6 +48,16 @@ decided for the owner (items 1 to 3) stand.
 Not hand-testable here: the guarded address-bar update (S3) only shows in Safari under very fast input; it has
 an automated check.
 
+## Session 3 — 2026-11-30 · M2 import the real Watch Later list (`m2-import`, `a8afd34`) · QA1
+
+No findings. After the twelve-item hand-test list in `docs/M2/M2.md` was posted, the owner reported: "So it's
+working for me :)" *(Owner, 2026-11-30)*
+
+This is the orchestrator's reading of that reply as a pass of the whole list, not a point-by-point confirmation
+(in particular item 3, the count matching YouTube's, and item 8, the pop-up-blocked copy and paste route, were not
+reported on separately). Any of them can be reopened as a QA item. With no fixes to hand out, the milestone goes
+straight to the pre-QA2 pass.
+
 <!-- One section per QA round:
 
 ## Session 1 — YYYY-MM-DD · M1 <title> (`<branch>`)
