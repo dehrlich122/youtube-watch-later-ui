@@ -42,6 +42,9 @@ S7), which a unit test cannot see.
 6. **Nothing else moved:** a quick pass over the QA1 list on a phone, in particular grouping by Channel (S6
    changed how long section titles wrap) and the search box (S12 changed its CSS, not its look).
 
+**QA2 result:** no findings reported; the owner said to merge PR #1 *(Owner, 2026-11-30)*. The three choices
+decided for the owner (items 1 to 3) stand.
+
 Not hand-testable here: the guarded address-bar update (S3) only shows in Safari under very fast input; it has
 an automated check.
 
