@@ -1,14 +1,14 @@
 // Everything the status box says, in one place.
-import type { ScrollProgress } from "./scroll";
+import { knownTotal, type ScrollProgress } from "./scroll";
 
 export const WRONG_PAGE = "Open your Watch Later list on YouTube first (youtube.com/playlist?list=WL), then click this bookmark again.";
 
 export const COPY_LABEL = "Copy the list";
 
-export function progressText({ loaded, total }: ScrollProgress): string {
-  const count = loaded.toLocaleString("en-US");
-  // The header counts unavailable videos that have no row, so the rows can never pass it; if they do, drop it.
-  if (total === undefined || loaded > total) return `Loading your list: ${count} so far`;
+export function progressText(progress: ScrollProgress): string {
+  const count = progress.loaded.toLocaleString("en-US");
+  const total = knownTotal(progress);
+  if (total === undefined) return `Loading your list: ${count} so far`;
   return `Loading your list: ${count} of ${total.toLocaleString("en-US")}`;
 }
 
@@ -40,6 +40,9 @@ export function copyOfferText(why: string, count: number, importUrl: string): st
 
 export const NO_TAB = "The app could not be opened in a new tab (is a pop-up blocker on?).";
 export const TAB_SILENT = "The app tab did not answer in time.";
+export const NOT_CONFIRMED = "The app did not confirm that it received the list.";
+/** Posted to the app tab when the box is closed (or the bookmark clicked again) before the app confirmed the list. */
+export const STOPPED = "Stopped on the YouTube tab. Nothing was imported.";
 
 export function copiedText(importUrl: string): string {
   return `Copied. Open the Import page (${importUrl}), paste into its box and press Import.`;

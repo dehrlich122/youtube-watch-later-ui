@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadFixture } from "../fixtures/loadFixture";
 import { countRows, hasMoreToLoad } from "./readPage";
-import { type ScrollProgress, scrollToEnd } from "./scroll";
+import { knownTotal, type ScrollProgress, scrollToEnd } from "./scroll";
 import { fakeClock } from "./testHost";
 
 function windowOf(document: Document) {
@@ -123,5 +123,14 @@ describe("scrollToEnd", () => {
     });
     expect(result).toEqual({ ok: false, message: "Stopped." });
     expect(clock.elapsed()).toBeLessThan(2_000);
+  });
+});
+
+describe("knownTotal", () => {
+  it("Ra6: is the header's count, unless it is missing or the rows already pass it", () => {
+    expect(knownTotal({ loaded: 12, total: 15 })).toBe(15);
+    expect(knownTotal({ loaded: 15, total: 15 })).toBe(15);
+    expect(knownTotal({ loaded: 13, total: 12 })).toBeUndefined();
+    expect(knownTotal({ loaded: 13 })).toBeUndefined();
   });
 });

@@ -30,7 +30,7 @@ describe("createStatusBox", () => {
     const document = loadFixture();
     const onClose = vi.fn();
     const box = createStatusBox(document, onClose);
-    (document.querySelector('#wlo-bookmarklet-status button[aria-label="Close"]') as HTMLElement).click();
+    (document.querySelector('#wlo-bookmarklet-status button[aria-label="Close the Watch Later import box"]') as HTMLElement).click();
     expect(onClose).toHaveBeenCalledTimes(1);
     box.remove();
     expect(boxes(document)).toHaveLength(0);
@@ -52,5 +52,17 @@ describe("createStatusBox", () => {
     expect(action.style.display).toBe("none");
     action.click();
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("Ra3: the action button takes focus when it appears, and the close control says which box it closes", () => {
+    const document = loadFixture();
+    const box = createStatusBox(document, () => {});
+    const buttons = () => Array.from(document.querySelectorAll("#wlo-bookmarklet-status button")) as HTMLElement[];
+    const action = buttons().find((b) => b.getAttribute("aria-label") === null) as HTMLElement;
+    const close = buttons().find((b) => b.getAttribute("aria-label") !== null) as HTMLElement;
+    expect(close.getAttribute("aria-label")).toBe("Close the Watch Later import box");
+    expect(document.activeElement).not.toBe(action);
+    box.setAction("Copy the list", () => {});
+    expect(document.activeElement).toBe(action);
   });
 });

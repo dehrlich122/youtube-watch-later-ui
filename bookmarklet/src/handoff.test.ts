@@ -39,6 +39,24 @@ describe("openAppTab", () => {
     expect(onReceived).toHaveBeenLastCalledWith(true, []);
   });
 
+  it("Ra1: answers every ready, so a tab that was reloaded or came back to the page hears from us again", () => {
+    const { appTab, win, tab, onReady } = setup();
+    deliver(win, { data: { type: "wlo:ready" }, origin: APP_ORIGIN, source: tab });
+    deliver(win, { data: { type: "wlo:ready" }, origin: APP_ORIGIN, source: tab });
+    expect(onReady).toHaveBeenCalledTimes(2);
+    expect(appTab?.ready).toBe(true);
+    expect(appTab?.received).toBe(false);
+  });
+
+  it("Ra1: a ready after received is answered with nothing", () => {
+    const { appTab, win, tab, onReady } = setup();
+    deliver(win, { data: { type: "wlo:ready" }, origin: APP_ORIGIN, source: tab });
+    deliver(win, { data: { type: "wlo:received", accepted: true, reasons: [] }, origin: APP_ORIGIN, source: tab });
+    expect(appTab?.received).toBe(true);
+    deliver(win, { data: { type: "wlo:ready" }, origin: APP_ORIGIN, source: tab });
+    expect(onReady).toHaveBeenCalledTimes(1);
+  });
+
   it("ignores a message from another origin, from another source, or in another shape", () => {
     const { appTab, win, tab, onReady, onReceived } = setup();
     deliver(win, { data: { type: "wlo:ready" }, origin: "https://evil.example.test", source: tab });
@@ -110,5 +128,45 @@ describe("waitForReady", () => {
     const abort = new AbortController();
     abort.abort();
     expect(await aborted.appTab?.waitForReady(30_000, clock(), abort.signal)).toBe(false);
+  });
+});
+
+describe("waitForReceived", () => {
+  function clock() {
+    let time = 0;
+    return {
+      now: () => time,
+      sleep: async (ms: number) => {
+        time += ms;
+      },
+    };
+  }
+
+  it("Ra1: resolves true as soon as the app answers", async () => {
+    const { appTab, win, tab } = setup();
+    const c = clock();
+    const sleep = c.sleep;
+    let calls = 0;
+    c.sleep = async (ms) => {
+      await sleep(ms);
+      if (++calls === 3) deliver(win, { data: { type: "wlo:received", accepted: true, reasons: [] }, origin: APP_ORIGIN, source: tab });
+    };
+    expect(await appTab?.waitForReceived(10_000, c)).toBe(true);
+    expect(c.now()).toBe(300);
+  });
+
+  it("Ra1: resolves false after the limit, when the tab is closed, and when aborted", async () => {
+    const silent = setup();
+    const c = clock();
+    expect(await silent.appTab?.waitForReceived(10_000, c)).toBe(false);
+    expect(c.now()).toBeGreaterThanOrEqual(10_000);
+    expect(c.now()).toBeLessThan(10_200);
+    const closed = setup();
+    closed.tab.closed = true;
+    expect(await closed.appTab?.waitForReceived(10_000, clock())).toBe(false);
+    const aborted = setup();
+    const abort = new AbortController();
+    abort.abort();
+    expect(await aborted.appTab?.waitForReceived(10_000, clock(), abort.signal)).toBe(false);
   });
 });

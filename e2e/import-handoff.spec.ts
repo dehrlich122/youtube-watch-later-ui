@@ -5,6 +5,7 @@ import {
   FIXTURE,
   FIXTURE_VIDEOS,
   openWatchLater,
+  runBookmarklet,
   runBookmarkletWithoutTab,
   SITE,
   seeList,
@@ -113,4 +114,42 @@ test("when the new tab is blocked the bookmarklet copies the list, and pasting i
   await expectFirstSummary(app);
   await seeList(app);
   await expectList(app, FIXTURE_VIDEOS);
+});
+
+test("Ra1: the app tab leaves the Import page and comes back while the list is on its way, and the import still completes", async ({
+  page,
+}) => {
+  // A few rows at a time, so the scroll lasts a couple of seconds and the app tab can leave while it runs.
+  await openWatchLater(page, 3);
+  const app = await runBookmarklet(page);
+  await expect(app.getByRole("heading", { name: "Import your Watch Later list", level: 1 })).toBeVisible();
+
+  // The Import page is gone, so nothing in the app tab is listening when the list is posted.
+  await app.evaluate(() => {
+    window.location.hash = "";
+  });
+  await expect(app.getByRole("heading", { name: "Import your Watch Later list", level: 1 })).toHaveCount(0);
+  await expect(statusBox(page)).toContainText("Sent 12 videos", { timeout: 30_000 });
+
+  // Back on the page, it says ready again and is sent the list.
+  await app.evaluate(() => {
+    window.location.hash = "#import";
+  });
+  await waitForImported(app);
+  await expect(statusBox(page)).toContainText("Done. 12 videos sent to the app");
+});
+
+test("Ra5: the page holds youtube.com's Trusted Types policy, so a markup string assigned in it throws", async ({
+  page,
+}) => {
+  await openWatchLater(page);
+  const outcome = await page.evaluate(() => {
+    try {
+      document.body.innerHTML = "<b>from a string</b>";
+      return "no error";
+    } catch (error) {
+      return (error as Error).name;
+    }
+  });
+  expect(outcome).toBe("TypeError");
 });

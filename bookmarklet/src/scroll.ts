@@ -14,6 +14,14 @@ export interface ScrollProgress {
   total?: number;
 }
 
+/**
+ * The header's count when it can be shown beside the rows, otherwise undefined. The header counts unavailable videos
+ * that have no row, so the rows can never pass it; if they do, the count is not trusted and left out everywhere.
+ */
+export function knownTotal({ loaded, total }: ScrollProgress): number | undefined {
+  return total === undefined || loaded > total ? undefined : total;
+}
+
 export interface ScrollEnv extends Clock {
   document: Document;
   /** Moves the window to the bottom of the page. */
