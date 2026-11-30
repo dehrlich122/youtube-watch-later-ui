@@ -44,6 +44,12 @@ export interface ImportResult {
   summary: ImportSummary;
   /** The import's time, as passed in: every new video's `firstSeenAt`, and the import log entry's time. */
   importedAt: string;
+  /**
+   * The stored library's `lastImportedAt`, i.e. the `importedAt` of the import the stored list came from. Absent when
+   * there was no stored list, or it had never been imported. The import log uses it to tell whether the last log
+   * entry is the list this import compared against (see `appendImportLogEntry`).
+   */
+  previousImportedAt?: string;
   /** True when there was no stored list to merge with: everything was added, and the log entry holds the full list. */
   first: boolean;
   /** The videos added (as they are in the new library), in list order. */
@@ -70,10 +76,16 @@ export interface ImportResult {
  *
  * The new library's `videos` are in payload order; its `archive` holds the old archive less the videos that came
  * back, then the videos just removed; `updatedAt` and `lastImportedAt` are `importedAt`. Neither input is changed.
+ *
+ * The archive never holds an id twice and never holds an id that is on the new list. A stored value edited by hand
+ * can hold an id in both `videos` and `archive` (or twice in `archive`); then one copy is kept, the one from
+ * `videos` (the first one in `archive`, for a repeat there), with each classified field it lacks (`uploadedAt`,
+ * `genre`, `subTopics`, `format`, `energy`, `summary`, `viewCount`) taken from the archived copy. That holds whether
+ * the video leaves the list (the filled copy goes to the archive) or stays (the filled copy is the one on the list).
  */
 export function mergeImport(stored: Library | null, payload: ExportPayload, importedAt: string): ImportResult {
   const before = stored?.videos ?? [];
-  const oldArchive = stored?.archive ?? [];
+  const oldArchive = withoutRepeats(stored?.archive ?? []);
   const storedById = new Map(before.map((video) => [video.id, video]));
   const archivedById = new Map(oldArchive.map((video) => [video.id, video]));
   const payloadIds = new Set(payload.videos.map((row) => row.id));
@@ -84,7 +96,8 @@ export function mergeImport(stored: Library | null, payload: ExportPayload, impo
   let updated = 0;
   for (const row of payload.videos) {
     const onList = storedById.get(row.id);
-    const video = takeRow(onList ?? archivedById.get(row.id), row, importedAt);
+    const archivedCopy = archivedById.get(row.id);
+    const video = takeRow(onList ? withClassified(onList, archivedCopy) : archivedCopy, row, importedAt);
     videos.push(video);
     if (!onList) {
       added.push(video);
@@ -100,8 +113,11 @@ export function mergeImport(stored: Library | null, payload: ExportPayload, impo
   }
 
   const removed = before.filter((video) => !payloadIds.has(video.id));
-  const archive = [...oldArchive.filter((video) => !payloadIds.has(video.id)), ...removed];
-  return {
+  const archive = withoutRepeats([
+    ...oldArchive.filter((video) => !payloadIds.has(video.id) && !storedById.has(video.id)),
+    ...removed.map((video) => withClassified(video, archivedById.get(video.id))),
+  ]);
+  const result: ImportResult = {
     library: { ...stored, videos, updatedAt: importedAt, archive, lastImportedAt: importedAt },
     summary: {
       found: payload.videos.length,
@@ -116,6 +132,31 @@ export function mergeImport(stored: Library | null, payload: ExportPayload, impo
     removed,
     changed,
   };
+  if (stored?.lastImportedAt !== undefined) result.previousImportedAt = stored.lastImportedAt;
+  return result;
+}
+
+/** The fields the Worker fills in (M3): what an import never touches, so a copy that lacks one can borrow it. */
+const CLASSIFIED_FIELDS = ["uploadedAt", "genre", "subTopics", "format", "energy", "summary", "viewCount"] as const;
+
+/** The video as it is, with each classified field it lacks taken from `archived` (another copy of it), if any. */
+function withClassified(video: Video, archived: Video | undefined): Video {
+  if (!archived) return video;
+  const filled: Video = { ...video };
+  for (const field of CLASSIFIED_FIELDS) {
+    if (filled[field] === undefined && archived[field] !== undefined) Object.assign(filled, { [field]: archived[field] });
+  }
+  return filled;
+}
+
+/** The videos with each id once, the first copy kept. */
+function withoutRepeats(videos: Video[]): Video[] {
+  const seen = new Set<string>();
+  return videos.filter((video) => {
+    if (seen.has(video.id)) return false;
+    seen.add(video.id);
+    return true;
+  });
 }
 
 /** A new video, or the one already known (from the list or the archive) with the payload's fields taken over it. */

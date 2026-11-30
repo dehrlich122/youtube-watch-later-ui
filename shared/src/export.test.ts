@@ -51,8 +51,8 @@ describe("validateExportPayload", () => {
       scrapeMs: -1,
       videos: [
         { id: "short", title: 5, position: 0, unavailable: "no", lengthSeconds: 0, channelName: 1 },
-        payload().videos[0],
-        payload().videos[0],
+        { ...payload().videos[0], position: 2 },
+        { ...payload().videos[0], position: 3 },
       ],
     };
     const result = validateExportPayload(bad);
@@ -71,6 +71,48 @@ describe("validateExportPayload", () => {
       "videos[0].unavailable: not true or false",
       "videos[2].id: appears twice",
     ]);
+  });
+
+  describe("positions", () => {
+    const withPositions = (positions: number[]) => ({
+      ...payload(),
+      videos: positions.map((position, i) => ({
+        id: `ddddddddd${String(i).padStart(2, "0")}`,
+        title: `Video ${i}`,
+        position,
+        unavailable: false,
+      })),
+    });
+
+    it("accepts positions that run 1, 2, 3 in list order, and an empty list", () => {
+      expect(validateExportPayload(withPositions([1, 2, 3])).ok).toBe(true);
+      expect(validateExportPayload(withPositions([])).ok).toBe(true);
+    });
+
+    it.each([
+      ["repeated", [1, 1], "videos[1].position: expected 2"],
+      ["repeated further on", [1, 2, 2], "videos[2].position: expected 3"],
+      ["out of order", [3, 1, 2], "videos[0].position: expected 1"],
+      ["skipped", [1, 3], "videos[1].position: expected 2"],
+      ["not starting at 1", [2, 3], "videos[0].position: expected 1"],
+    ])("refuses positions that are %s, naming the first video that is off", (_name, positions, first) => {
+      const result = validateExportPayload(withPositions(positions));
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.reasons[0]).toBe(first);
+    });
+
+    it("gives one reason per video, and keeps the 'not a whole number' reason for a position that is no number", () => {
+      const result = validateExportPayload(withPositions([2, 1, 0]));
+      expect(result).toEqual({
+        ok: false,
+        reasons: [
+          "videos[0].position: expected 1",
+          "videos[1].position: expected 2",
+          "videos[2].position: not a whole number from 1",
+        ],
+      });
+    });
   });
 });
 

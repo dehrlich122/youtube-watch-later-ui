@@ -19,14 +19,18 @@ import { LIBRARY_STORAGE_KEY, memoryStore } from "./storage";
 /** The time of import number `i`: one day apart. */
 const at = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString();
 
-/** Runs the payloads through merge and log in turn, as the Import page will; the list is forgotten before each index in `forgetAt`. */
-function runImports(payloads: ExportPayload[], forgetAt: number[] = []): ImportLog {
+/**
+ * Runs the payloads through merge and log in turn, as the Import page will; the list is forgotten before each index in
+ * `forgetAt`, and the log entry is never saved for each index in `lostAt` (the library still is, as when the browser's
+ * storage quota runs out between the two saves).
+ */
+function runImports(payloads: ExportPayload[], forgetAt: number[] = [], lostAt: number[] = []): ImportLog {
   let stored: Library | null = null;
   let log = emptyImportLog();
   payloads.forEach((payload, i) => {
     if (forgetAt.includes(i)) stored = null;
     const result = mergeImport(stored, payload, at(i));
-    log = appendImportLogEntry(log, payload, result, i % 2 === 0 ? "tab" : "paste");
+    if (!lostAt.includes(i)) log = appendImportLogEntry(log, payload, result, i % 2 === 0 ? "tab" : "paste");
     stored = result.library;
   });
   return log;
@@ -165,6 +169,35 @@ describe("appendImportLogEntry: which kind of entry", () => {
     expect(log.entries[0]).toMatchObject({ kind: "full", videos: payload.videos });
   });
 
+  it("writes a full entry when the log's last entry is not the import the stored list came from (an entry was lost)", () => {
+    const payloads = [
+      payloadOf([{ id: "a" }, { id: "b" }]),
+      payloadOf([{ id: "b" }]),
+      payloadOf([{ id: "b" }, { id: "c" }]),
+    ];
+    // the second import's library was saved, but its log entry was not
+    const log = runImports(payloads, [], [1]);
+
+    expect(log.entries.map((entry) => [entry.kind, entry.importedAt])).toEqual([
+      ["full", at(0)],
+      ["full", at(2)],
+    ]);
+    expect(rebuildLoggedList(log, 0)).toStrictEqual(payloads[0]?.videos);
+    expect(rebuildLoggedList(log, 1)).toStrictEqual(payloads[2]?.videos);
+  });
+
+  it("writes a changes entry only when the last entry's importedAt is the result's previousImportedAt", () => {
+    const [p0, p1] = [payloadOf([{ id: "a" }]), payloadOf([{ id: "a" }, { id: "b" }])] as [ExportPayload, ExportPayload];
+    const first = mergeImport(null, p0, at(0));
+    const log = appendImportLogEntry(emptyImportLog(), p0, first, "tab");
+    const second = mergeImport(first.library, p1, at(1));
+
+    expect(appendImportLogEntry(log, p1, second, "tab").entries[1]?.kind).toBe("changes");
+    expect(appendImportLogEntry(log, p1, { ...second, previousImportedAt: at(5) }, "tab").entries[1]?.kind).toBe("full");
+    const { previousImportedAt: _, ...unknownPrevious } = second;
+    expect(appendImportLogEntry(log, p1, unknownPrevious, "tab").entries[1]?.kind).toBe("full");
+  });
+
   it("writes a changes entry otherwise, from the result's added, removed and changed", () => {
     const [p0, p1] = [
       payloadOf([
@@ -221,6 +254,20 @@ describe("rebuildLoggedList: the log loses nothing", () => {
   it.each([1, 2, 3, 4, 5])("holds over a longer random run of imports (seed %i)", (seed) => {
     const payloads = randomImports(seed, 25);
     expectLossFree(runImports(payloads), payloads);
+  });
+
+  it.each([1, 2, 3, 4, 5])("holds for every entry that was saved when some log entries are lost (seed %i)", (seed) => {
+    const payloads = randomImports(seed, 25);
+    const random = seeded(seed + 100);
+    const lostAt = payloads.map((_, i) => i).filter(() => random.chance(0.3));
+    const log = runImports(payloads, [], lostAt);
+
+    expect(lostAt.length).toBeGreaterThan(0);
+    expect(log.entries.length).toBe(payloads.length - lostAt.length);
+    expectLossFree(
+      log,
+      payloads.filter((_, i) => !lostAt.includes(i)),
+    );
   });
 
   it("restarts from a full entry in the middle of the log (the list was forgotten)", () => {

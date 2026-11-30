@@ -264,3 +264,69 @@ describe("mergeImport: changed", () => {
     expect(mergeImport(stored, payloadOf([{ id: "a" }]), T1).changed).toEqual([]);
   });
 });
+
+describe("mergeImport: previousImportedAt", () => {
+  it("is the stored library's lastImportedAt", () => {
+    const result = mergeImport(libraryOf([storedVideo("a")], { lastImportedAt: T1 }), payloadOf([{ id: "a" }]), T2);
+    expect(result.previousImportedAt).toBe(T1);
+  });
+
+  it("is absent when nothing is stored", () => {
+    expect(mergeImport(null, payloadOf([{ id: "a" }]), T1)).not.toHaveProperty("previousImportedAt");
+  });
+
+  it("is absent when the stored library has never been imported", () => {
+    const { lastImportedAt: _, ...neverImported } = libraryOf([storedVideo("a")]);
+    expect(mergeImport(neverImported, payloadOf([{ id: "a" }]), T1)).not.toHaveProperty("previousImportedAt");
+  });
+});
+
+describe("mergeImport: an id in both the list and the archive (a hand-edited stored value)", () => {
+  const archived = storedVideo("a", { genre: "History", subTopics: ["rome"], summary: "From the archive.", watched: true });
+  const listed = storedVideo("a", { position: 1, format: "Essay", title: "On the list" });
+
+  it("keeps one copy when the video leaves: the list copy, with the classified fields it lacks from the archived one", () => {
+    const stored = libraryOf([listed], { archive: [archived] });
+    const result = mergeImport(stored, payloadOf([]), T1);
+
+    expect(result.library.archive).toEqual([
+      { ...listed, genre: "History", subTopics: ["rome"], summary: "From the archive." },
+    ]);
+    expect(result.library.archive?.[0]?.watched).toBe(false);
+    expect(result.removed).toEqual([listed]);
+  });
+
+  it("keeps one copy of the id among other archived videos, in the order of the old archive then the removed", () => {
+    const stored = libraryOf([listed], { archive: [storedVideo("other"), archived, storedVideo("last")] });
+    const result = mergeImport(stored, payloadOf([]), T1);
+    expect(result.library.archive?.map((v) => v.id)).toEqual(["other", "last", "a"]);
+  });
+
+  it("lets the list copy's value win when both copies have the field", () => {
+    const stored = libraryOf([storedVideo("a", { genre: "Music", position: 1 })], { archive: [archived] });
+    const [video] = mergeImport(stored, payloadOf([]), T1).library.archive ?? [];
+    expect(video).toMatchObject({ genre: "Music", subTopics: ["rome"] });
+  });
+
+  it("leaves the archive and fills the list copy when the video stays on the list", () => {
+    const stored = libraryOf([listed], { archive: [archived] });
+    const result = mergeImport(stored, payloadOf([{ id: "a" }]), T1);
+
+    expect(result.library.archive).toEqual([]);
+    expect(result.library.videos).toEqual([
+      { ...listed, title: "Title of a", genre: "History", subTopics: ["rome"], summary: "From the archive.", position: 1 },
+    ]);
+    expect(result.added).toEqual([]);
+  });
+
+  it("does not bring back an imported field the list copy lacks from the archived copy", () => {
+    const stored = libraryOf([storedVideo("a", { position: 1 })], { archive: [storedVideo("a", { channelName: "Old" })] });
+    const [video] = mergeImport(stored, payloadOf([]), T1).library.archive ?? [];
+    expect(video).not.toHaveProperty("channelName");
+  });
+
+  it("holds an id once even when the archive itself repeats it", () => {
+    const stored = libraryOf([], { archive: [storedVideo("a"), storedVideo("a", { genre: "Music" })] });
+    expect(mergeImport(stored, payloadOf([{ id: "b" }]), T1).library.archive?.map((v) => v.id)).toEqual(["a"]);
+  });
+});

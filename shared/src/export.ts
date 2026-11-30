@@ -31,7 +31,7 @@ export interface ExportedVideo {
   channelId?: string;
   /** Whole seconds, above zero; absent when the row shows no length (a live stream or upcoming premiere). */
   lengthSeconds?: number;
-  /** Place in the list, from 1, in the order the page shows. */
+  /** Place in the list: 1 for the first row, then 2, 3 and so on, with none skipped or repeated (the row's index + 1). */
   position: number;
   /** The row is a private or deleted video (only shown when "Show unavailable videos" is on). */
   unavailable: boolean;
@@ -69,10 +69,12 @@ export type PayloadCheck = { ok: true; payload: ExportPayload } | { ok: false; r
  * `bookmarkletVersion` a non-empty string; `pagePath` starting with "/"; `scrapeMs`, `hiddenUnavailableCount` and
  * `headerCount` (when present) whole numbers not below 0; `videos` an array where each `id` is 11 characters of
  * `[A-Za-z0-9_-]`, no id appears twice, `title` is a string, `channelName` and `channelId` are strings when present,
- * `lengthSeconds` is a whole number above 0 when present, `position` is a whole number from 1, and `unavailable` is
- * a boolean. Unknown extra properties are allowed and dropped from the returned payload, so a newer bookmarklet's
+ * `lengthSeconds` is a whole number above 0 when present, `position` is the video's index in `videos` plus 1 (so
+ * 1, 2, 3 in order, none repeated or skipped: the import log rebuilds the list by position and relies on it), and
+ * `unavailable` is a boolean. Unknown extra properties are allowed and dropped from the returned payload, so a newer bookmarklet's
  * additions do not break an older app. On failure, `reasons` lists every problem found (at most one per field per
- * video), each naming where it is, e.g. "videos[3].id: not an 11-character video id".
+ * video), each naming where it is, e.g. "videos[3].id: not an 11-character video id" or, for a position that is a
+ * whole number but not the one expected, "videos[2].position: expected 3".
  */
 export function validateExportPayload(value: unknown): PayloadCheck {
   const reasons: string[] = [];
@@ -94,7 +96,7 @@ export function validateExportPayload(value: unknown): PayloadCheck {
   } else {
     const seen = new Set<string>();
     value.videos.forEach((item: unknown, i) => {
-      const video = readVideo(item, `videos[${i}]`, reasons);
+      const video = readVideo(item, i, reasons);
       if (!video) return;
       if (seen.has(video.id)) reasons.push(`videos[${i}].id: appears twice`);
       seen.add(video.id);
@@ -163,7 +165,8 @@ export type BookmarkletMessage =
       message: string;
     };
 
-function readVideo(item: unknown, at: string, reasons: string[]): ExportedVideo | null {
+function readVideo(item: unknown, index: number, reasons: string[]): ExportedVideo | null {
+  const at = `videos[${index}]`;
   if (!isRecord(item)) {
     reasons.push(`${at}: not an object`);
     return null;
@@ -181,6 +184,7 @@ function readVideo(item: unknown, at: string, reasons: string[]): ExportedVideo 
     reasons.push(`${at}.lengthSeconds: not a whole number above 0`);
   }
   if (!(isCount(item.position) && item.position >= 1)) reasons.push(`${at}.position: not a whole number from 1`);
+  else if (item.position !== index + 1) reasons.push(`${at}.position: expected ${index + 1}`);
   if (typeof item.unavailable !== "boolean") reasons.push(`${at}.unavailable: not true or false`);
   if (reasons.length > before) return null;
 
