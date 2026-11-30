@@ -1,5 +1,5 @@
 {
-  "mode": "ask",
+  "mode": "deny",
   "protectRootFiles": true,
   "protectedDirs": [".git", ".github", ".claude", ".vscode"],
   "allow": [
