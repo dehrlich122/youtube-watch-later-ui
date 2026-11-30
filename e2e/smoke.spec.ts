@@ -1,7 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { FIXTURE_PORT, SITE_PORT } from "./playwright.config";
+import { expect } from "@playwright/test";
+import { FIXTURE, openWatchLater, SITE, test } from "./helpers";
 
-const FIXTURE = `http://127.0.0.1:${FIXTURE_PORT}/watch-later.html`;
 const ROWS = "ytd-playlist-video-renderer";
 const CONTINUATION = "ytd-continuation-item-renderer";
 
@@ -19,16 +18,12 @@ test("the fixture pages in as the window scrolls to the end", async ({ page }) =
 });
 
 test("the built app shows its heading", async ({ page }) => {
-  await page.goto(`http://127.0.0.1:${SITE_PORT}/`);
+  await page.goto(`${SITE}/`);
   await expect(page.getByRole("heading", { name: "Watch Later Organizer", level: 1 })).toBeVisible();
 });
 
 test("the fixture is served under the YouTube origin by routing the address to the fixture server", async ({ page }) => {
-  await page.route("https://www.youtube.com/**", async (route) => {
-    const { search } = new URL(route.request().url());
-    await route.fulfill({ response: await route.fetch({ url: `${FIXTURE}${search}` }) });
-  });
-  await page.goto("https://www.youtube.com/playlist?list=WL");
+  await openWatchLater(page);
   expect(await page.evaluate(() => location.origin)).toBe("https://www.youtube.com");
   expect(await page.evaluate(() => location.pathname + location.search)).toBe("/playlist?list=WL");
   await expect(page.locator(ROWS)).toHaveCount(12);
