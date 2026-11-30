@@ -107,6 +107,11 @@ Decided for the owner in this pass, to confirm or reopen: telling the app
 when the YouTube tab goes away (item 3); running the end-to-end suite under YouTube's Trusted Types rule (Ra5,
 tests only, nothing to see).
 
+**QA2 result:** no findings; the owner reported "all good proceed" *(Owner, 2026-11-30)*, which the orchestrator
+read as a pass of the list, confirmation of the two remaining choices made for them (telling the app when the
+YouTube tab goes away; Trusted Types in the end-to-end suite), and the word to merge PR #2. Not a point-by-point
+confirmation: any item can be reopened as a QA item.
+
 Known and left, not faults to report: the app tab reloaded at the moment the list arrives shows the list but no
 summary; on the local dev server only, a first import can read "Nothing has changed since your last import"
 (Rd4). Not hand-testable: the 10-second wait for the app's confirmation (Ra1b) and the "13 of 12" count (Ra6).
