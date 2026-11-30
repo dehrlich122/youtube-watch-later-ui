@@ -22,6 +22,29 @@ view, multi-select genre and length chips with a single-choice format menu, the 
 first, natural title order, the genre colours) drew no objection and stand as built. This is the orchestrator's
 reading of that reply, not a point-by-point confirmation; any of them can be reopened as a QA item.
 
+## Session 2 — 2026-11-30 · M1, retest list for QA2 (`m1-browse-ui`, merge `2c6ca2f`)
+
+No QA1 items to retest. This list covers what the pre-QA2 pass (`M1-S`) changed that a user could notice. Each has
+an automated check in `web/src/App.test.tsx` named after its item (S1, S2, S4, S5, S8), except the two looks (S6,
+S7), which a unit test cannot see.
+
+1. **Clear filters keeps the view** (S8, decided for the owner): group by Channel, sort Shortest, search "zzzz",
+   press "Clear filters". The cards return and Group by, Sort and the minutes stay as set. Before, everything
+   reset.
+2. **Empty chips** (S7, decided for the owner): a genre or length with a count of 0 is grey text instead of
+   faded, and still works when pressed.
+3. **Channel link** (S4, decided for the owner): open the site with `?channel=UC-sample-channel-01` on the end of
+   the address. A "Channel: name ×" chip shows under the Length row; × brings the full list back.
+4. **Keyboard focus** (S1, S2): type 20 in the minutes box and press Enter: the cursor stays in the box. Press
+   "Clear search" or "Clear filters": the cursor lands in the search box. Press the picker's "Clear": it lands in
+   the minutes box.
+5. **Minutes limit** (S5): type 99999999999999999999: Suggest stays disabled. 45 works and survives a reload.
+6. **Nothing else moved:** a quick pass over the QA1 list on a phone, in particular grouping by Channel (S6
+   changed how long section titles wrap) and the search box (S12 changed its CSS, not its look).
+
+Not hand-testable here: the guarded address-bar update (S3) only shows in Safari under very fast input; it has
+an automated check.
+
 <!-- One section per QA round:
 
 ## Session 1 — YYYY-MM-DD · M1 <title> (`<branch>`)
