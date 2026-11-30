@@ -1,10 +1,13 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
-    ".": { "entry": [".claude/hooks/*.mjs", "scripts/*.mjs"] },
+    ".": {
+      "entry": [".claude/hooks/*.mjs", "scripts/*.mjs", "e2e/playwright.config.ts", "e2e/static-server.mjs", "e2e/*.spec.ts"],
+      "project": ["e2e/**/*.{ts,mjs}"]
+    },
     "shared": { "project": ["src/**/*.ts"] },
     "web": { "project": ["src/**/*.{ts,tsx}"] },
     "worker": { "project": ["src/**/*.ts"] },
-    "bookmarklet": { "project": ["src/**/*.ts"] }
+    "bookmarklet": { "project": ["src/**/*.ts", "fixtures/**/*.ts"] }
   }
 }

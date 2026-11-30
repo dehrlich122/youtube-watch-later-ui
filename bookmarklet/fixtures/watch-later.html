@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Watch later - fixture</title>
+    <style>
+      /* Custom elements are inline by default; the real page lays these out as blocks. */
+      body { margin: 0; font-family: sans-serif; }
+      ytd-playlist-header-renderer, ytd-alert-with-button-renderer,
+      ytd-playlist-video-list-renderer, ytd-playlist-video-renderer,
+      ytd-continuation-item-renderer { display: block; }
+      ytd-playlist-header-renderer { padding: 16px; }
+      ytd-alert-with-button-renderer { padding: 8px 16px; background: #fff3cd; }
+      /* Tall rows, so a short page still scrolls in a real browser. */
+      ytd-playlist-video-renderer { height: 240px; box-sizing: border-box; padding: 16px; border-bottom: 1px solid #ccc; }
+      ytd-continuation-item-renderer { height: 80px; }
+      [hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <!--
+      A stand-in for https://www.youtube.com/playlist?list=WL, built from docs/M2/watch-later-page.md. Every video,
+      channel and id below is invented. Add ?pageSize=N to load N rows at a time as the window is scrolled to the
+      bottom (see README.md); without it every row is there at once.
+    -->
+    <script>
+      "use strict";
+
+      // How many videos YouTube's header counts that have no row (private or deleted ones, hidden by default).
+      const HIDDEN_UNAVAILABLE = 3;
+      const PAGE_DELAY_MS = 300;
+      const BLANK_IMAGE = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+
+      // One entry per row. `channel` is null on the row with no channel; `handle` is absent on the row whose link is
+      // /channel/UC…; `id` is the UC… channel id that only the row's data property carries.
+      const VIDEOS = [
+        { id: "fxtAAAAAA01", title: "Invented basics, part one", seconds: 245,
+          channel: { name: "Alpha Demo Channel", handle: "alpha-demo", id: "UCfixtureAlphaDemo0000001" },
+          views: "12K views", age: "2 years ago" },
+        { id: "fxtAAAAAA02", title: "A longer lesson with a made-up topic", seconds: 754,
+          channel: { name: "Beta Sample Studio", handle: "beta-sample", id: "UCfixtureBetaSample0000002" },
+          views: "480 views", age: "3 months ago" },
+        { id: "fxtAAAAAA03", title: "Feature-length invented documentary", seconds: 3723,
+          channel: { name: "Alpha Demo Channel", handle: "alpha-demo", id: "UCfixtureAlphaDemo0000001" },
+          views: "1.2M views", age: "5 years ago" },
+        { id: "fxtAAAAAA04", title: "Linked by channel id, not by handle", seconds: 601,
+          channel: { name: "Gamma Placeholder", id: "UCfixtureGammaPlace0000003" },
+          views: "No views", age: "1 day ago" },
+        { id: "fxtAAAAAA05", title: "An item with no channel at all", seconds: 188, channel: null,
+          views: "9.9K views", age: "9 years ago" },
+        { id: "fxtAAAAAA06", title: "Tom & Jerry's \"quiet\" Q&A <live> session", seconds: 1805,
+          channel: { name: "Beta Sample Studio", handle: "beta-sample", id: "UCfixtureBetaSample0000002" },
+          views: "75K views", age: "4 years ago" },
+        { id: "fxtAAAAAA07", title: "日本語のタイトル и русский заголовок — café ünïcode", seconds: 59,
+          channel: { name: "Канал Дельта 日本", handle: "delta-intl", id: "UCfixtureDeltaIntl0000004" },
+          views: "3.4K views", age: "6 months ago" },
+        { id: "fxtAAAAAA08", title: "Right at the ten-minute mark", seconds: 600,
+          channel: { name: "Gamma Placeholder", id: "UCfixtureGammaPlace0000003" },
+          views: "210 views", age: "1 year ago" },
+        { id: "fxtAAAAAA09", title: "Over ten hours, hour field has two digits", seconds: 36300,
+          channel: { name: "Epsilon Archive", handle: "epsilon-archive", id: "UCfixtureEpsilonArch000005" },
+          views: "88 views", age: "8 years ago" },
+        { id: "fxtAAAAAA10", title: "Exactly one hour", seconds: 3600,
+          channel: { name: "Alpha Demo Channel", handle: "alpha-demo", id: "UCfixtureAlphaDemo0000001" },
+          views: "17K views", age: "2 weeks ago" },
+        { id: "fxtAAAAAA11", title: "Id with an underscore and a dash", seconds: 3,
+          channel: { name: "Epsilon Archive", handle: "epsilon-archive", id: "UCfixtureEpsilonArch000005" },
+          views: "6 views", age: "10 months ago" },
+        { id: "fxt_AAAA-12", title: "Last row of the invented list", seconds: 920,
+          channel: { name: "Beta Sample Studio", handle: "beta-sample", id: "UCfixtureBetaSample0000002" },
+          views: "1.5K views", age: "7 years ago" },
+      ];
+
+      // Builds an element without innerHTML: attributes by setAttribute, children as nodes or text.
+      function el(tag, attrs, ...children) {
+        const node = document.createElement(tag);
+        for (const [name, value] of Object.entries(attrs || {})) node.setAttribute(name, value);
+        for (const child of children) node.append(child);
+        return node;
+      }
+      const span = (text) => el("span", {}, text);
+
+      function clockText(seconds) {
+        const h = Math.floor(seconds / 3600);
+        const m = Math.floor((seconds % 3600) / 60);
+        const s = seconds % 60;
+        const two = (n) => String(n).padStart(2, "0");
+        return h > 0 ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+      }
+
+      function spokenLength(seconds) {
+        const h = Math.floor(seconds / 3600);
+        const m = Math.floor((seconds % 3600) / 60);
+        const s = seconds % 60;
+        const part = (n, unit) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+        return [h ? part(h, "hour") : "", m ? part(m, "minute") : "", s ? part(s, "second") : ""]
+          .filter(Boolean)
+          .join(", ");
+      }
+
+      // YouTube's own renderer object, as the doc's table lists it.
+      function rowData(video, position) {
+        const data = {
+          videoId: video.id,
+          lengthSeconds: String(video.seconds),
+          isPlayable: true,
+          title: { runs: [{ text: video.title }] },
+          index: { simpleText: String(position) },
+          lengthText: { simpleText: clockText(video.seconds) },
+        };
+        if (video.channel) {
+          data.shortBylineText = {
+            runs: [{ text: video.channel.name, navigationEndpoint: { browseEndpoint: { browseId: video.channel.id } } }],
+          };
+        }
+        return data;
+      }
+
+      function channelBlock(channel) {
+        const text = el("yt-formatted-string", { id: "text" });
+        if (channel) {
+          text.setAttribute("title", channel.name);
+          const path = channel.handle ? `/@${channel.handle}` : `/channel/${channel.id}`;
+          text.append(el("a", { href: path }, channel.name));
+        } else {
+          text.setAttribute("is-empty", "");
+          text.setAttribute("title", "");
+        }
+        return el("ytd-channel-name", { id: "channel-name" },
+          el("div", { id: "container" }, el("div", { id: "text-container" }, text)));
+      }
+
+      function overlays(video) {
+        const clock = clockText(video.seconds);
+        const timeStatus = el("ytd-thumbnail-overlay-time-status-renderer", { "overlay-style": "DEFAULT" },
+          el("div", { class: "thumbnail-overlay-badge-shape" },
+            el("badge-shape", { "aria-label": spokenLength(video.seconds) },
+              el("div", { class: "ytBadgeShapeText" }, clock))),
+          // Hidden, but its text is in the renderer's textContent: the clock appears twice.
+          el("div", { id: "time-status", hidden: "" },
+            el("span", { id: "text", "aria-label": spokenLength(video.seconds) }, clock)));
+        return el("div", { id: "overlays" },
+          timeStatus,
+          el("ytd-thumbnail-overlay-playback-status-renderer", {}, el("span", { id: "text" }, "Watched")),
+          el("ytd-thumbnail-overlay-resume-playback-renderer", {}, el("span", { id: "text" }, "Resume playing")),
+          el("ytd-thumbnail-overlay-now-playing-renderer", {}, el("span", { id: "text" }, "Now playing")));
+      }
+
+      function videoRow(video, position) {
+        const href = `/watch?v=${video.id}&list=WL&index=${position}&pp=fixture`;
+        const row = el("ytd-playlist-video-renderer", {},
+          el("div", { id: "index-container" }, el("yt-formatted-string", { id: "index" }, String(position))),
+          el("div", { id: "content" }, el("div", { id: "container" },
+            el("ytd-thumbnail", { id: "thumbnail" },
+              el("a", { id: "thumbnail", href },
+                el("yt-image", {}, el("img", { src: BLANK_IMAGE, alt: "" })),
+                overlays(video))),
+            el("div", { id: "meta" },
+              el("h3", { "aria-label": video.title },
+                el("a", { id: "video-title", href, title: video.title }, video.title)),
+              el("ytd-video-meta-block", {},
+                el("div", { id: "metadata" }, el("div", { id: "byline-container" },
+                  channelBlock(video.channel),
+                  el("yt-formatted-string", { id: "video-info" }, span(video.views), span("•"), span(video.age)))))))));
+        row.data = rowData(video, position);
+        return row;
+      }
+
+      function continuation() {
+        return el("ytd-continuation-item-renderer", {},
+          el("div", { id: "spinner" }),
+          el("div", { id: "button", hidden: "" }));
+      }
+
+      const params = new URLSearchParams(location.search);
+      const requested = Number.parseInt(params.get("pageSize") || "", 10);
+      const pageSize = requested > 0 ? requested : VIDEOS.length;
+
+      const contents = el("div", { id: "contents" });
+      const list = el("ytd-playlist-video-list-renderer", {}, contents);
+
+      const header = el("ytd-playlist-header-renderer", {},
+        el("ytd-playlist-byline-renderer", {},
+          el("div", { class: "metadata-stats" },
+            el("yt-formatted-string", { class: "byline-item" }, span(String(VIDEOS.length + HIDDEN_UNAVAILABLE)), span(" videos")),
+            el("yt-formatted-string", { class: "byline-item" }, "No views"),
+            el("yt-formatted-string", { class: "byline-item" }, span("Last updated on "), span("Jan 1, 2026")))));
+
+      const alert = el("ytd-alert-with-button-renderer", {},
+        el("yt-formatted-string", { id: "text" }, "Unavailable videos are hidden"),
+        el("button", { id: "dismiss" }, "Dismiss"));
+
+      document.body.append(header, alert, list);
+
+      let loaded = 0;
+      let continuationElement = null;
+      let pending = false;
+
+      function loadNextPage() {
+        const next = Math.min(loaded + pageSize, VIDEOS.length);
+        for (; loaded < next; loaded++) contents.append(videoRow(VIDEOS[loaded], loaded + 1));
+        if (continuationElement) continuationElement.remove();
+        continuationElement = null;
+        if (loaded < VIDEOS.length) {
+          continuationElement = continuation();
+          contents.append(continuationElement);
+        }
+      }
+
+      loadNextPage();
+
+      // Like YouTube: scrolled to the bottom loads the next page shortly after; the last page removes the spinner.
+      if (continuationElement) {
+        window.addEventListener("scroll", () => {
+          const root = document.documentElement;
+          const atBottom = window.innerHeight + window.scrollY >= root.scrollHeight - 2;
+          if (!continuationElement || pending || !atBottom) return;
+          pending = true;
+          setTimeout(() => {
+            pending = false;
+            loadNextPage();
+          }, PAGE_DELAY_MS);
+        });
+      }
+    </script>
+  </body>
+</html>
