@@ -1,5 +1,6 @@
 {
-  "path": ["shared/src", "web/src", "worker/src", "bookmarklet/src"],
+  "path": ["shared/src", "web/src", "worker/src", "bookmarklet/src", "bookmarklet/fixtures", "e2e"],
+  "ignore": ["**/*.html", "**/*.md", "e2e/test-results/**", "e2e/playwright-report/**"],
   "minLines": 8,
   "minTokens": 70,
   "threshold": 0,

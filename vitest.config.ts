@@ -10,7 +10,7 @@ export default defineConfig({
         test: {
           name: "node",
           environment: "node",
-          include: ["{shared,web,worker,bookmarklet}/src/**/*.test.ts"],
+          include: ["{shared,web,worker,bookmarklet}/src/**/*.test.ts", "bookmarklet/fixtures/*.test.ts"],
           // Vitest blanks CSS by default; the token check in web/src/lib/contract.test.ts reads tokens.css.
           css: { include: [/tokens\.css/] },
         },
