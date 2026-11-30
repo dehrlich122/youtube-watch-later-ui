@@ -12,6 +12,16 @@ owner makes in an item is marked *(Owner, YYYY-MM-DD)*.
 
 ---
 
+## Session 1 — 2026-11-30 · M1 browse the backlog on sample data (`m1-browse-ui`) · QA1
+
+No findings. The owner ran the eleven-step hand-test list in PR #1 on the live site and reported: "Tested those,
+they work well enough." *(Owner, 2026-11-30)*
+
+The choices listed for confirmation in PR #1 (the 11 formats, energy names Light / Medium / Deep, the default
+view, multi-select genre and length chips with a single-choice format menu, the picker suggesting the longest fit
+first, natural title order, the genre colours) drew no objection and stand as built. This is the orchestrator's
+reading of that reply, not a point-by-point confirmation; any of them can be reopened as a QA item.
+
 <!-- One section per QA round:
 
 ## Session 1 — YYYY-MM-DD · M1 <title> (`<branch>`)
