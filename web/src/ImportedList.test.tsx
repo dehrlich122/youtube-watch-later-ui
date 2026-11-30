@@ -187,7 +187,7 @@ describe("the card of an imported video", () => {
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     expect(cardOf("Zeta talk").querySelectorAll("a").length).toBe(1);
-    expect(screen.getAllByRole("link").length).toBe(4);
+    expect(document.querySelectorAll("article a").length).toBe(4);
   });
 
   it("shows the real thumbnail, lazy-loaded and with an empty alt, under the length badge", () => {
@@ -222,7 +222,7 @@ describe("the card of an imported video", () => {
 
   it("is a plain block with its genre label, and not a link, in the sample", () => {
     render(<App />);
-    expect(screen.queryAllByRole("link").length).toBe(0);
+    expect(document.querySelectorAll("article a").length).toBe(0);
     expect(document.querySelector("article img")).toBeNull();
     expect(document.querySelector("article .card__genre")?.textContent).toBeTruthy();
     expect(screen.getByText("Sample data")).toBeTruthy();

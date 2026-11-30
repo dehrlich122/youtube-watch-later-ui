@@ -7,7 +7,9 @@ export function useViewState(): [ViewState, Dispatch<SetStateAction<ViewState>>]
   useEffect(() => {
     const query = encodeViewState(state);
     try {
-      window.history.replaceState(null, "", query === "" ? window.location.pathname : `?${query}`);
+      // The hash stays: "#import" names the Import page, and the view state lives in the query beside it.
+      const { pathname, hash } = window.location;
+      window.history.replaceState(null, "", `${query === "" ? pathname : `?${query}`}${hash}`);
     } catch {
       // Browsers throw when this is called too often (Safari allows 100 calls in 10 s). The view is still right on
       // screen; only the address bar misses this one update, and the next change writes it again.
