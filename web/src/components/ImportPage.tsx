@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useHandoff, type ImportStatus } from "../lib/useHandoff";
+import type { ImportStatus } from "../lib/useHandoff";
 import type { Page } from "../lib/useHashPage";
 import type { LibraryState } from "../lib/useLibrary";
 import { ImportStatusView } from "./ImportStatusView";
@@ -10,15 +10,15 @@ interface ImportPageProps {
   /** The `javascript:` text of the bookmarklet for this build; empty when the build has none. */
   bookmarkletLink: string;
   store: LibraryState;
+  /** How the import stands; the app listens for the list, so this page only shows it. */
+  status: ImportStatus;
+  /** Imports the paste box's text. */
+  onPaste: (text: string) => void;
   onGo: (page: Page) => void;
 }
 
-export function ImportPage({ bookmarkletLink, store, onGo }: ImportPageProps) {
-  const [status, setStatus] = useState<ImportStatus>({ kind: "idle" });
-  useHandoff((value) => store.receive(value, "tab"), setStatus);
-
+export function ImportPage({ bookmarkletLink, store, status, onPaste, onGo }: ImportPageProps) {
   const [pasted, setPasted] = useState("");
-  const importPasted = () => setStatus({ kind: "done", outcome: store.receiveText(pasted) });
 
   return (
     <main className="page import">
@@ -54,13 +54,19 @@ export function ImportPage({ bookmarkletLink, store, onGo }: ImportPageProps) {
           <textarea className="field__control import__paste" rows={4} value={pasted} onChange={(event) => setPasted(event.target.value)} />
         </label>
         <p>
-          <button type="button" className="button button--primary" onClick={importPasted}>
+          <button type="button" className="button button--primary" onClick={() => onPaste(pasted)}>
             Import pasted list
           </button>
         </p>
       </section>
 
-      <ImportStored library={store.library} log={store.log} onForget={store.forget} />
+      <ImportStored
+        library={store.library}
+        log={store.log}
+        logProblem={store.logProblem}
+        onForget={store.forget}
+        onStartNewLog={store.startNewLog}
+      />
     </main>
   );
 }

@@ -25,6 +25,8 @@ export type ReceiveOutcome =
       log: ImportLog;
       /** False when the library saved and the log did not: the import happened, the log misses it. */
       logSaved: boolean;
+      /** True when the log was not saved because the stored one could not be read; it is left exactly as it was. */
+      logUnreadable: boolean;
       /** True for the first import of a list (nothing was stored before). */
       first: boolean;
       summary: ImportSummary;
@@ -49,7 +51,11 @@ export function receiveImport(value: unknown, via: ImportVia, store: KeyValueSto
     };
   }
 
+  // A log that is there but cannot be read is not replaced by one entry: it stays as it is until the user decides.
   const loaded = loadImportLog(store);
+  if (loaded.status === "unreadable") {
+    return { ok: true, library: result.library, log: emptyImportLog(), logSaved: false, logUnreadable: true, first: result.first, summary: result.summary };
+  }
   const log = appendImportLogEntry(loaded.status === "ok" ? loaded.value : emptyImportLog(), check.payload, result, via);
   let logSaved = true;
   try {
@@ -57,7 +63,7 @@ export function receiveImport(value: unknown, via: ImportVia, store: KeyValueSto
   } catch {
     logSaved = false;
   }
-  return { ok: true, library: result.library, log, logSaved, first: result.first, summary: result.summary };
+  return { ok: true, library: result.library, log, logSaved, logUnreadable: false, first: result.first, summary: result.summary };
 }
 
 /** The paste box: the text must be JSON, then it goes the same way as a list from the tab. */
@@ -105,17 +111,22 @@ export function readBookmarkletMessage(origin: string, data: unknown): Bookmarkl
 }
 
 /** "1,204 videos", "1 video". */
-export function videoCount(count: number): string {
+function videoCount(count: number): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? "video" : "videos"}`;
+}
+
+/** "1,204 videos" for the list as the page shows it: the videos that are private or deleted are not counted. */
+export function shownVideoCount(library: Library): string {
+  return videoCount(library.videos.filter((video) => !video.unavailable).length);
 }
 
 /** The import summary as sentences a person reads easily; a number that is zero is left out. */
 export function describeImport(summary: ImportSummary, first: boolean): string[] {
   const lines: string[] = [];
   if (first) {
-    lines.push(`Found ${videoCount(summary.found)} on Watch Later. Your list is ready.`);
+    lines.push(`Read ${videoCount(summary.found)} on Watch Later. Your list is ready.`);
   } else {
-    lines.push(`Found ${videoCount(summary.found)} on Watch Later.`);
+    lines.push(`Read ${videoCount(summary.found)} on Watch Later.`);
     if (summary.added > 0) lines.push(`${videoCount(summary.added)} added since your last import.`);
     if (summary.removed > 0) {
       const were = summary.removed === 1 ? "it was" : "they were";

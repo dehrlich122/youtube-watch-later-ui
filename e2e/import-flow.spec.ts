@@ -56,7 +56,7 @@ test("importing again after a video left Watch Later removes it from the list", 
   await expectList(first, FIXTURE_VIDEOS);
 
   const second = await importFromWatchLater(page, { pageSize: PAGE_SIZE, without: GONE.id });
-  await expect(second.getByText("Found 11 videos on Watch Later.")).toBeVisible();
+  await expect(second.getByText("Read 11 videos on Watch Later.")).toBeVisible();
   await expect(second.getByText("1 video no longer on Watch Later, so it was taken off your list.")).toBeVisible();
   await seeList(second);
   await expectList(

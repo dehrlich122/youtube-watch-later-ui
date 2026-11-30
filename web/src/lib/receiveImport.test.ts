@@ -1,8 +1,8 @@
 import { HANDOFF_MESSAGES, YOUTUBE_ORIGIN } from "shared";
 import { describe, expect, it } from "vitest";
-import { IMPORT_LOG_STORAGE_KEY, loadImportLog } from "./importLog";
-import { libraryOf, payloadOf, refusingStore, storedVideo, T0, T1 } from "./importTestBuilders";
-import { describeImport, readBookmarkletMessage, receiveImport, receivedMessage, receivePastedText } from "./receiveImport";
+import { clearImportLog, IMPORT_LOG_STORAGE_KEY, loadImportLog } from "./importLog";
+import { libraryOf, payloadOf, refusingStore, storedVideo, T0, T1, T2 } from "./importTestBuilders";
+import { describeImport, readBookmarkletMessage, receiveImport, receivedMessage, receivePastedText, shownVideoCount } from "./receiveImport";
 import { loadLibrary, memoryStore, saveLibrary } from "./storage";
 
 const FIRST = payloadOf([{ id: "aaaaaaaaaaa" }, { id: "bbbbbbbbbbb" }, { id: "ccccccccccc", unavailable: true }]);
@@ -96,6 +96,40 @@ describe("receiveImport", () => {
   });
 });
 
+describe("Rb1: an unreadable stored log", () => {
+  const unreadable = ["{not json", JSON.stringify({ version: 99, entries: [] }), JSON.stringify({ version: 1, entries: "no" })];
+
+  it.each(unreadable)("is left byte for byte as it was, and the import is reported as not logged (%s)", (text) => {
+    const store = memoryStore();
+    store.setItem(IMPORT_LOG_STORAGE_KEY, text);
+    const outcome = receiveImport(FIRST, "tab", store, T0);
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    expect(outcome.logSaved).toBe(false);
+    expect(outcome.logUnreadable).toBe(true);
+    expect(storedIds(store)).toHaveLength(3);
+    expect(store.getItem(IMPORT_LOG_STORAGE_KEY)).toBe(text);
+  });
+
+  it("is not touched by a second import either, and a cleared log starts again with a full entry", () => {
+    const store = memoryStore();
+    receiveImport(FIRST, "tab", store, T0);
+    store.setItem(IMPORT_LOG_STORAGE_KEY, "{not json");
+    receiveImport(payloadOf([{ id: "aaaaaaaaaaa" }]), "tab", store, T1);
+    expect(store.getItem(IMPORT_LOG_STORAGE_KEY)).toBe("{not json");
+    clearImportLog(store);
+    const outcome = receiveImport(payloadOf([{ id: "aaaaaaaaaaa" }, { id: "ddddddddddd" }]), "tab", store, T2);
+    expect(outcome.ok && outcome.logSaved).toBe(true);
+    expect(outcome.ok && outcome.logUnreadable).toBe(false);
+    expect(logKinds(store)).toEqual(["full"]);
+  });
+
+  it("is told apart from a log that was merely not saved", () => {
+    const outcome = receiveImport(FIRST, "tab", memoryStore(), T0);
+    expect(outcome.ok && outcome.logUnreadable).toBe(false);
+  });
+});
+
 describe("receivedMessage", () => {
   it("accepts with no reasons, and refuses with the reasons", () => {
     const accepted = receiveImport(FIRST, "tab", memoryStore(), T0);
@@ -134,17 +168,34 @@ describe("readBookmarkletMessage", () => {
   });
 });
 
+describe("shownVideoCount", () => {
+  it("Rb7: counts the videos the list shows, not the ones flagged private or deleted", () => {
+    const library = libraryOf([storedVideo("aaaaaaaaaaa"), storedVideo("bbbbbbbbbbb", { unavailable: true }), storedVideo("ccccccccccc")]);
+    expect(shownVideoCount(library)).toBe("2 videos");
+    expect(shownVideoCount(libraryOf([storedVideo("aaaaaaaaaaa")]))).toBe("1 video");
+  });
+});
+
 describe("describeImport", () => {
   const base = { found: 1204, added: 0, removed: 0, updated: 0, unavailable: 0 };
 
   it("does not say 0 removed on a first import", () => {
-    expect(describeImport({ ...base, added: 1204 }, true)).toEqual(["Found 1,204 videos on Watch Later. Your list is ready."]);
+    expect(describeImport({ ...base, added: 1204 }, true)).toEqual(["Read 1,204 videos on Watch Later. Your list is ready."]);
+  });
+
+  it("Rb6: says how many rows were read, not how long the list is, and then the rows that are not shown", () => {
+    expect(describeImport({ ...base, found: 131, added: 131, unavailable: 2 }, true)).toEqual([
+      "Read 131 videos on Watch Later. Your list is ready.",
+      "2 videos are private or deleted, so they are not shown.",
+    ]);
+    expect(describeImport({ ...base, found: 131, unavailable: 1 }, false)[0]).toBe("Read 131 videos on Watch Later.");
+    expect(describeImport({ ...base, found: 1 }, false)[0]).toBe("Read 1 video on Watch Later.");
   });
 
   it("names only what changed, in plain sentences", () => {
     const lines = describeImport({ ...base, added: 1, removed: 3, updated: 2, unavailable: 1 }, false);
     expect(lines).toEqual([
-      "Found 1,204 videos on Watch Later.",
+      "Read 1,204 videos on Watch Later.",
       "1 video added since your last import.",
       "3 videos no longer on Watch Later, so they were taken off your list.",
       "2 videos had a title, channel or length that changed.",
@@ -153,6 +204,6 @@ describe("describeImport", () => {
   });
 
   it("says when nothing changed", () => {
-    expect(describeImport(base, false)).toEqual(["Found 1,204 videos on Watch Later.", "Nothing has changed since your last import."]);
+    expect(describeImport(base, false)).toEqual(["Read 1,204 videos on Watch Later.", "Nothing has changed since your last import."]);
   });
 });

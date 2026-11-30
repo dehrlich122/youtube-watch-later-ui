@@ -19,6 +19,7 @@ import {
 } from "./lib/library";
 import { resolveViewState } from "./lib/listView";
 import type { KeyValueStore } from "./lib/storage";
+import { type ImportStatus, useHandoff } from "./lib/useHandoff";
 import { type Page, useHashPage } from "./lib/useHashPage";
 import { browserStore, useLibrary } from "./lib/useLibrary";
 import { useViewState } from "./lib/useViewState";
@@ -39,7 +40,14 @@ export function App({ videos, imported, store, bookmarkletLink = "" }: AppProps)
   const [kept] = useState(() => store ?? browserStore());
   const library = useLibrary(kept);
   const [page, go] = useHashPage();
-  if (page === "import") return <ImportPage bookmarkletLink={bookmarkletLink} store={library} onGo={go} />;
+  // The hand-off and what it said live here, not on the Import page: a list that arrives while the list page is
+  // showing is still taken, and the Import page shows the summary when the person gets there.
+  const [status, setStatus] = useState<ImportStatus>({ kind: "idle" });
+  useHandoff((value) => library.receive(value, "tab"), setStatus);
+  const importPasted = (text: string) => setStatus({ kind: "done", outcome: library.receiveText(text) });
+  if (page === "import") {
+    return <ImportPage bookmarkletLink={bookmarkletLink} store={library} status={status} onPaste={importPasted} onGo={go} />;
+  }
   return (
     <ListPage
       videos={videos ?? library.library?.videos ?? sampleLibrary.videos}

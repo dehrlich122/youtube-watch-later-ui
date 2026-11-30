@@ -119,7 +119,7 @@ describe("receiving by tab", () => {
     const source = sendList();
     const summary = screen.getByRole("heading", { name: "Your list is imported" }).closest("section");
     expect(document.activeElement).toBe(summary);
-    expect(within(summary as HTMLElement).getByText("Found 3 videos on Watch Later. Your list is ready.")).toBeTruthy();
+    expect(within(summary as HTMLElement).getByText("Read 3 videos on Watch Later. Your list is ready.")).toBeTruthy();
     expect(within(summary as HTMLElement).getByText("1 video is private or deleted, so it is not shown.")).toBeTruthy();
     expect(source.postMessage).toHaveBeenCalledWith({ type: HANDOFF_MESSAGES.received, accepted: true, reasons: [] }, YOUTUBE_ORIGIN);
     const stored = loadLibrary(store);
@@ -290,5 +290,188 @@ describe("forgetting and the log", () => {
     const text = await (blob as Blob).text();
     expect(JSON.parse(text)).toEqual(JSON.parse(store.getItem(IMPORT_LOG_STORAGE_KEY) as string));
     expect(text).toContain('\n  "entries"');
+  });
+});
+
+describe("Rb1: a stored log that cannot be read", () => {
+  const STORED = '{"version": 99, "entries": [], "note": "written by a newer app"}';
+  const withBadLog = () => {
+    const store = memoryStore();
+    store.setItem(IMPORT_LOG_STORAGE_KEY, STORED);
+    return store;
+  };
+  /** Clicks a download button and returns the text the browser was asked to save. */
+  async function downloaded(name: string): Promise<string> {
+    let blob: Blob | undefined;
+    URL.createObjectURL = vi.fn((made: Blob) => {
+      blob = made;
+      return "blob:fake";
+    });
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    fireEvent.click(screen.getByRole("button", { name }));
+    return (blob as Blob).text();
+  }
+
+  it("Rb1: offers the reason, the log as it is, and a new log, instead of the download", () => {
+    renderImport(withBadLog());
+    expect(screen.getByText(/newer version of this app/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Download the log as it is" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start a new log" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Download import log" })).toBeNull();
+  });
+
+  it("Rb1: the download is the stored text, character for character", async () => {
+    renderImport(withBadLog());
+    expect(await downloaded("Download the log as it is")).toBe(STORED);
+  });
+
+  it("Rb1: an import saves the list, says the log was not added to, and leaves the stored text alone", () => {
+    const store = renderImport(withBadLog());
+    paste(JSON.stringify(FIRST));
+    expect(screen.getByText("The import log could not be read, so this import was not added to it.")).toBeTruthy();
+    expect(screen.queryByText(/could not be saved/)).toBeNull();
+    expect(loadLibrary(store).status).toBe("ok");
+    expect(store.getItem(IMPORT_LOG_STORAGE_KEY)).toBe(STORED);
+    expect(screen.getByRole("button", { name: "Download the log as it is" })).toBeTruthy();
+  });
+
+  it("Rb1: starting a new log asks first, and then imports are logged again, starting with a full entry", () => {
+    const store = renderImport(withBadLog());
+    paste(JSON.stringify(FIRST));
+    fireEvent.click(screen.getByRole("button", { name: "Start a new log" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep the old log" }));
+    expect(store.getItem(IMPORT_LOG_STORAGE_KEY)).toBe(STORED);
+    fireEvent.click(screen.getByRole("button", { name: "Start a new log" }));
+    expect(store.getItem(IMPORT_LOG_STORAGE_KEY)).toBe(STORED);
+    fireEvent.click(screen.getByRole("button", { name: "Yes, start a new log" }));
+    expect(store.getItem(IMPORT_LOG_STORAGE_KEY)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start a new log" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toMatch(/old log was removed/);
+
+    paste(JSON.stringify(payloadOf([{ id: "aaaaaaaaaaa" }, { id: "bbbbbbbbbbb" }])));
+    const entries = JSON.parse(store.getItem(IMPORT_LOG_STORAGE_KEY) as string).entries;
+    expect(entries.map((entry: { kind: string }) => entry.kind)).toEqual(["full"]);
+    expect(screen.getByRole("button", { name: "Download import log" })).toBeTruthy();
+  });
+});
+
+describe("Rb4 and Rb5: focus and announcements in the stored block", () => {
+  const withList = () => {
+    const store = memoryStore();
+    saveLibrary(store, libraryOf([storedVideo("aaaaaaaaaaa", { title: "Kept talk" })], { lastImportedAt: T0 }));
+    return store;
+  };
+  const withListAndBadLog = () => {
+    const store = withList();
+    store.setItem(IMPORT_LOG_STORAGE_KEY, "{not json");
+    return store;
+  };
+
+  it("Rb4: asking moves focus to Keep it, Keep it gives it back to Forget this list", () => {
+    renderImport(withList());
+    fireEvent.click(screen.getByRole("button", { name: "Forget this list" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Forget this list" }));
+  });
+
+  it("Rb4: after Yes, forget it, focus is on the message that says so", () => {
+    renderImport(withList());
+    fireEvent.click(screen.getByRole("button", { name: "Forget this list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, forget it" }));
+    const message = screen.getByRole("status");
+    expect(message.textContent).toMatch(/Your list was forgotten/);
+    expect(message.getAttribute("tabindex")).toBe("-1");
+    expect(document.activeElement).toBe(message);
+  });
+
+  it("Rb4: the same for starting a new log", () => {
+    renderImport(withListAndBadLog());
+    fireEvent.click(screen.getByRole("button", { name: "Start a new log" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep the old log" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep the old log" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Start a new log" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start a new log" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, start a new log" }));
+    expect(document.activeElement).toBe(screen.getByRole("status"));
+  });
+
+  it("Rb5: the status element is there before anything is said, and the forgotten message goes when a list is stored again", () => {
+    const store = withList();
+    renderImport(store);
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Forget this list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, forget it" }));
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status.textContent).toMatch(/Your list was forgotten/);
+
+    paste(JSON.stringify(FIRST));
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status.textContent).toBe("");
+    expect(screen.queryByText(/Your list was forgotten/)).toBeNull();
+    expect(screen.getByText(/It holds 2 videos\./)).toBeTruthy();
+  });
+});
+
+describe("Rb3: the hand-off outlives the Import page", () => {
+  it("Rb3: a list that arrives while the list page shows is imported, shown at once, and summarised on the Import page", () => {
+    window.history.replaceState(null, "", "/");
+    const store = renderImport();
+    expect(screen.getByText("Sample data")).toBeTruthy();
+
+    const source = sendList();
+    expect(screen.queryByText("Sample data")).toBeNull();
+    expect(screen.getByText("Zeta talk")).toBeTruthy();
+    expect(document.querySelectorAll("article")).toHaveLength(2);
+    expect(source.postMessage).toHaveBeenCalledWith({ type: HANDOFF_MESSAGES.received, accepted: true, reasons: [] }, YOUTUBE_ORIGIN);
+    expect(loadLibrary(store).status).toBe("ok");
+
+    fireEvent.click(screen.getByRole("link", { name: "Import" }));
+    expect(screen.getByRole("heading", { name: "Your list is imported" })).toBeTruthy();
+    expect(screen.getByText("Read 3 videos on Watch Later. Your list is ready.")).toBeTruthy();
+  });
+
+  it("Rb3: progress that arrives on the list page is there when the Import page opens", () => {
+    window.history.replaceState(null, "", "/");
+    renderImport();
+    send({ type: HANDOFF_MESSAGES.progress, loaded: 40, total: 131 });
+    fireEvent.click(screen.getByRole("link", { name: "Import" }));
+    expect(screen.getByText("Reading your list: 40 of 131")).toBeTruthy();
+  });
+
+  it("Rb3: ready is posted once when the app loads, not on each visit to the Import page", () => {
+    window.history.replaceState(null, "", "/");
+    renderImport();
+    expect(opener?.postMessage).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("link", { name: "Import" }));
+    fireEvent.click(screen.getByRole("link", { name: "Back to the list" }));
+    fireEvent.click(screen.getByRole("link", { name: "Import" }));
+    expect(opener?.postMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("Rb3: a list that is refused on the list page is reported on the Import page", () => {
+    window.history.replaceState(null, "", "/");
+    renderImport();
+    const source = sendList({ version: 1, videos: [] });
+    expect(source.postMessage.mock.calls[0]?.[0]).toMatchObject({ accepted: false });
+    fireEvent.click(screen.getByRole("link", { name: "Import" }));
+    expect(screen.getByRole("heading", { name: "That list could not be read" })).toBeTruthy();
+  });
+});
+
+describe("Rb2: another tab's import", () => {
+  it("Rb2: an import in another tab shows on both pages without a reload", () => {
+    const store = renderImport();
+    expect(screen.getByText("No list has been imported in this browser yet.")).toBeTruthy();
+    saveLibrary(store, libraryOf([storedVideo("aaaaaaaaaaa", { title: "From the other tab" })], { lastImportedAt: T0 }));
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: LIBRARY_STORAGE_KEY }));
+    });
+    expect(screen.getByText(/It holds 1 video\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: "Back to the list" }));
+    expect(screen.getByText("From the other tab")).toBeTruthy();
+    expect(screen.queryByText("Sample data")).toBeNull();
   });
 });

@@ -179,7 +179,7 @@ export async function importFromWatchLater(page: Page, options: { pageSize?: num
 
 /** The summary of a first import of the fixture: 12 found, and the 3 the header counts but the page hides. */
 export async function expectFirstSummary(app: Page): Promise<void> {
-  await expect(app.getByText("Found 12 videos on Watch Later. Your list is ready.")).toBeVisible();
+  await expect(app.getByText("Read 12 videos on Watch Later. Your list is ready.")).toBeVisible();
   await expect(app.getByText("3 videos are private or deleted, so they are not shown.")).toBeVisible();
 }
 
