@@ -22,6 +22,7 @@ if (existsSync(realConfigPath)) {
   mkdirSync(join(root, ".claude"), { recursive: true });
   writeFileSync(join(root, ".claude", "guard.json"), JSON.stringify(real));
 }
+mkdirSync(join(root, "docs"), { recursive: true }); // a root-level folder that exists, for the git checkout cases
 
 // A second project with a fixed allow list of its own, so the allow-list cases do not depend on the real one.
 const root2 = mkdtempSync(join(tmpdir(), "guard-test-"));
@@ -102,6 +103,60 @@ const cases = [
   ["redirect to a root file after the heredoc", "Bash", { command: heredoc("src/n.md", "'EOF'", BODY, "echo x > Makefile") }, rootFile("Makefile")],
   ["unquoted heredoc whose body runs a command", "Bash", { command: heredoc("src/n.md", "EOF", "$(rm -rf src)") }, held],
   ["unquoted heredoc with plain text", "Bash", { command: heredoc("src/n.md", "EOF", BODY) }, "allow"],
+
+  // Heredoc skipping must not become a way to hide a command (M1-G2). Each of these ran a held command
+  // after the first M1-G change; the "still allowed" cases below them show the false alarms stay gone.
+  ["here-string, then rm of a root file (grep)", "Bash", { command: 'grep foo <<< "$v"\nrm LICENSE' }, held],
+  ["here-string, then rm of a root file (cat)", "Bash", { command: "cat <<< x\nrm LICENSE" }, held],
+  ["heredoc fed to bash is parsed as commands", "Bash", { command: "bash <<'EOF'\nrm LICENSE\nEOF" }, held],
+  ["heredoc piped to sh is parsed as commands", "Bash", { command: "cat <<'EOF' | sh\nrm LICENSE\nEOF" }, held],
+  ["heredoc fed to node is parsed as commands", "Bash", { command: "node - <<'EOF'\nrm LICENSE\nEOF" }, held],
+  ["heredoc fed to sudo bash is parsed as commands", "Bash", { command: "sudo bash -s <<EOF\nrm LICENSE\nEOF" }, held],
+  ["arithmetic << never closes, then rm", "Bash", { command: "echo $((1<<2))\nrm LICENSE" }, held],
+  ["arithmetic << with a closing-looking line, then rm", "Bash", { command: "echo $((1<<2))\nrm LICENSE\n2\n" }, held],
+  ["<< in a comment never closes, then rm", "Bash", { command: "ls # <<EOF\nrm LICENSE" }, held],
+  ["<< in a comment with a closing line, then rm", "Bash", { command: "ls # <<EOF\nrm LICENSE\nEOF" }, held],
+  ["<< in a comment, PowerShell", "PowerShell", { command: "ls # <<EOF\nRemove-Item LICENSE" }, held],
+  ["escaped << never closes, then rm", "Bash", { command: "echo \\<<EOF\nrm LICENSE" }, held],
+  ["escaped << with a closing line, then rm", "Bash", { command: "echo \\<<EOF\nrm LICENSE\nEOF" }, held],
+  ["heredoc that never closes hides nothing", "Bash", { command: "cat > src/n.md <<'EOF'\nrm LICENSE" }, held],
+  ["continued opening line redirects to a root file", "Bash", { command: "cat <<'EOF' \\\n> LICENSE\nx\nEOF" }, rootFile("LICENSE")],
+  ["continued opening line runs rm", "Bash", { command: "cat <<'EOF' && \\\nrm LICENSE\nx\nEOF" }, held],
+  ["continued opening line, CRLF", "Bash", { command: "cat <<'EOF' && \\\r\nrm LICENSE\r\nx\r\nEOF\r\n" }, held],
+  ["pushd, popd, then rm", "Bash", { command: `pushd ${fwd(scratch)} && ls && popd && rm LICENSE` }, held],
+  ["cd into the scratchpad, cd -, then rm", "Bash", { command: `cd ${fwd(scratch)} && cd - && rm LICENSE` }, held],
+  ["cd into the scratchpad, cd $OLDPWD, then rm", "Bash", { command: `cd ${fwd(scratch)}; cd "$OLDPWD" && rm LICENSE` }, held],
+  ["cd into the scratchpad, bare cd, then rm", "Bash", { command: `cd ${fwd(scratch)}; cd && rm .bashrc` }, held],
+  ["cd into the scratchpad, cd ~, then rm", "Bash", { command: `cd ${fwd(scratch)}; cd ~ && rm .bashrc` }, held],
+  ["cd to a variable, then rm", "Bash", { command: "cd $HOME/x && rm LICENSE" }, held],
+  ["cd to a command substitution, then rm", "Bash", { command: "cd $(pwd)/.. && rm LICENSE" }, held],
+  ["PowerShell Set-Location, Pop-Location, Remove-Item", "PowerShell", { command: `Set-Location ${scratch}; Pop-Location; Remove-Item LICENSE` }, held],
+  ["relative rm after cd into the scratchpad is not exempt", "Bash", { command: `cd ${fwd(scratch)} && rm x` }, held],
+  ["relative redirect after cd into the scratchpad is not exempt", "Bash", { command: `cd ${fwd(scratch)} && echo hi > x.log` }, held],
+  ["rm of the exempt folder itself", "Bash", { command: `rm -rf ${fwd(tmpdir())}/claude` }, held],
+  ["rm of the exempt folder itself, backslashes", "Bash", { command: `rm -rf ${tmpdir()}\\claude` }, held],
+  ["rm of everything in the exempt folder", "Bash", { command: `rm -rf ${fwd(tmpdir())}/claude/*` }, held],
+  ["Write over the exempt folder itself", "Write", { file_path: join(tmpdir(), "claude") }, held],
+  ["git checkout HEAD <root file>", "Bash", { command: "git checkout HEAD LICENSE" }, held],
+  ["git checkout <root file>", "Bash", { command: "git checkout LICENSE" }, held],
+  ["git checkout <existing root folder>", "Bash", { command: "git checkout docs" }, held],
+  ["git checkout <branch> <file>", "Bash", { command: "git checkout main package.json" }, held],
+  ["heredoc written to src/ by cat is data", "Bash", { command: heredoc("src/n.md", "'EOF'", "x > y\nrm -rf /\n") }, "allow"],
+  ["heredoc written to the scratchpad by cat", "Bash", { command: `cat <<'EOF' > ${fwd(scratch)}/n.md\n${BODY}\nEOF\n` }, "allow"],
+  ["echo $((1<<2)) alone", "Bash", { command: "echo $((1<<2))" }, "allow"],
+  ["here-string alone", "Bash", { command: 'grep foo <<< "$v"' }, "allow"],
+  ["git checkout a branch", "Bash", { command: "git checkout m1-browse-ui" }, "allow"],
+  ["git checkout a branch with a slash", "Bash", { command: "git checkout feature/x" }, "allow"],
+  ["git checkout -b a new branch", "Bash", { command: "git checkout -b feature" }, "allow"],
+  ["git checkout -b from a start point", "Bash", { command: "git checkout -b feature origin/main" }, "allow"],
+  ["cd into a project folder, then rm *.tmp", "Bash", { command: "cd src && rm -f *.tmp" }, "allow"],
+  ["rm of an absolute scratchpad path after a popd", "Bash", { command: `popd; rm ${fwd(scratch)}/old.log` }, "allow"],
+  ...(process.platform === "win32"
+    ? [
+        ["cd in Git Bash form into a project folder, then rm *.tmp", "Bash", { command: `cd ${gitBash(root)}/src && rm -f *.tmp` }, "allow"],
+        ["rm of the exempt folder itself, Git Bash form", "Bash", { command: `rm -rf ${gitBash(tmpdir())}/claude` }, held],
+      ]
+    : []),
 
   // An allowlisted file may be edited but is still held when deleted, moved or discarded.
   ["allowlisted: Edit", "Edit", { file_path: join(root2, "notes.md") }, "allow", root2],
