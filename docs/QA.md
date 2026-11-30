@@ -101,7 +101,9 @@ page. The old one still imports, but has none of the fixes in items 2 to 5.
     over the thumbnail too.
 11. **Nothing else moved:** a quick pass over the QA1 list, items 4 to 6 and 10 to 12.
 
-Decided for the owner in this pass, to confirm or reopen: what an unreadable log offers (item 9); telling the app
+Confirmed: what an unreadable log offers (item 9) *(Owner, 2026-11-30)*.
+
+Decided for the owner in this pass, to confirm or reopen: telling the app
 when the YouTube tab goes away (item 3); running the end-to-end suite under YouTube's Trusted Types rule (Ra5,
 tests only, nothing to see).
 
