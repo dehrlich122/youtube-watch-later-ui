@@ -5,12 +5,13 @@ length, channel and upload date, so choosing what to watch is easy. YouTube's AP
 list arrives through a bookmarklet; a Cloudflare Worker enriches it (YouTube Data API), classifies it (Gemini) and
 stores it. The approved design is in `docs/PLAN.md`.
 
-Three npm workspaces:
+Four npm workspaces:
 
 | Folder | What it is | Runs in |
 |---|---|---|
 | `web/` | Vite + React + TypeScript static site, deployed to GitHub Pages | the browser |
 | `worker/` | Cloudflare Worker: auth, YouTube enrichment, Gemini classification, KV storage | Cloudflare (`wrangler`) |
+| `shared/` | TypeScript source only (the `Video` record, genre, format and energy lists), imported by the others with no build step | wherever its importer runs, so no DOM, Node or Workers APIs |
 | `bookmarklet/` | One inline script, bundled by esbuild into a `javascript:` URL | youtube.com, in the user's page |
 
 ## Commands
@@ -44,7 +45,7 @@ npm run typecheck           # the fast half, while iterating (also: lint, dead, 
 - The bookmarklet must stay self-contained: YouTube's content security policy blocks external scripts and uses
   Trusted Types, so no `innerHTML`, no dynamic `import()`, no fetching code.
 - Each workspace has its own `tsconfig.json` because the globals differ (DOM for `web` and `bookmarklet`, Workers
-  types for `worker`). A new workspace needs adding to the root `typecheck` script, `knip.json`, `.jscpd.json`,
+  types for `worker`, none at all for `shared`). A new workspace needs adding to the root `typecheck` script, `knip.json`, `.jscpd.json`,
   `biome.json` and `vitest.config.ts`, or the checks silently skip it.
 - `npm` holds install scripts for approval (`allowScripts` in `package.json`). A new dependency with an install
   script needs `npm approve-scripts <pkg>`; ask the owner first.
