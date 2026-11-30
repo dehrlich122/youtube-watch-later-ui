@@ -15,6 +15,7 @@ import {
 } from "./helpers";
 
 const IMPORT_PAGE = `${SITE}/#import`;
+const IMPORT_HEADING = "Import your Watch Later list";
 
 // A list the validator accepts, made by hand: one video.
 const HAND_MADE_LIST = {
@@ -89,7 +90,7 @@ test("a list posted by a page that is not under youtube.com imports nothing, and
     ),
   ]);
   await waitForImported(accepting);
-  await expect(accepting.getByText("Found 1 video on Watch Later. Your list is ready.")).toBeVisible();
+  await expect(accepting.getByText("Read 1 video on Watch Later. Your list is ready.")).toBeVisible();
 });
 
 test("when the new tab is blocked the bookmarklet copies the list, and pasting it imports the same list", async ({
@@ -116,27 +117,26 @@ test("when the new tab is blocked the bookmarklet copies the list, and pasting i
   await expectList(app, FIXTURE_VIDEOS);
 });
 
-test("Ra1: the app tab leaves the Import page and comes back while the list is on its way, and the import still completes", async ({
+test("Rb3: the app tab is sent back to the list while the bookmarklet is still reading, and the import completes there", async ({
   page,
 }) => {
   // A few rows at a time, so the scroll lasts a couple of seconds and the app tab can leave while it runs.
   await openWatchLater(page, 3);
   const app = await runBookmarklet(page);
-  await expect(app.getByRole("heading", { name: "Import your Watch Later list", level: 1 })).toBeVisible();
+  await expect(app.getByRole("heading", { name: IMPORT_HEADING, level: 1 })).toBeVisible();
 
-  // The Import page is gone, so nothing in the app tab is listening when the list is posted.
+  // The Import page is gone; the app is still listening, so the list is taken while the list page shows.
   await app.evaluate(() => {
     window.location.hash = "";
   });
-  await expect(app.getByRole("heading", { name: "Import your Watch Later list", level: 1 })).toHaveCount(0);
-  await expect(statusBox(page)).toContainText("Sent 12 videos", { timeout: 30_000 });
+  await expect(app.getByRole("heading", { name: IMPORT_HEADING, level: 1 })).toHaveCount(0);
+  await expect(statusBox(page)).toContainText("Done. 12 videos sent to the app", { timeout: 30_000 });
+  await expectList(app, FIXTURE_VIDEOS);
 
-  // Back on the page, it says ready again and is sent the list.
-  await app.evaluate(() => {
-    window.location.hash = "#import";
-  });
+  // The Import page, opened afterwards, has the summary of that import.
+  await app.getByRole("link", { name: "Import", exact: true }).click();
   await waitForImported(app);
-  await expect(statusBox(page)).toContainText("Done. 12 videos sent to the app");
+  await expectFirstSummary(app);
 });
 
 test("Ra5: the page holds youtube.com's Trusted Types policy, so a markup string assigned in it throws", async ({

@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useRef } from "react";
 import type { ImportStatus } from "../lib/useHandoff";
 import type { Page } from "../lib/useHashPage";
-import { describeImport, videoCount } from "../lib/receiveImport";
+import { describeImport, shownVideoCount } from "../lib/receiveImport";
 import { PageLink } from "./PageLink";
 
 /** How many of the checker's reasons the page lists; the rest are counted. */
@@ -60,12 +60,14 @@ function Outcome({
             <li key={line}>{line}</li>
           ))}
         </ul>
-        {outcome.logSaved ? null : (
+        {outcome.logUnreadable ? (
+          <p>The import log could not be read, so this import was not added to it.</p>
+        ) : outcome.logSaved ? null : (
           <p>The import log could not be saved in this browser, so this import is missing from it.</p>
         )}
         <p>
           <PageLink to="list" onGo={onGo} className="import__link">
-            See your list ({videoCount(outcome.library.videos.filter((video) => !video.unavailable).length)})
+            See your list ({shownVideoCount(outcome.library)})
           </PageLink>
         </p>
       </section>
