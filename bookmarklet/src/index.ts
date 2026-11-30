@@ -1,6 +1,7 @@
-import { parseClockDuration } from "./clock";
+import { runBookmarklet } from "./run";
 
-// Scaffold only: reports how many video lengths are visible on the current page.
-const badges = document.querySelectorAll("ytd-thumbnail-overlay-time-status-renderer");
-const lengths = Array.from(badges, (badge) => parseClockDuration(badge.textContent ?? ""));
-console.info(`Watch Later export: ${lengths.filter((n) => n !== null).length} lengths found`);
+// Both are filled in by esbuild `define` at build time (bookmarklet/build.mjs).
+declare const __APP_ADDRESS__: string;
+declare const __BOOKMARKLET_VERSION__: string;
+
+void runBookmarklet({ appAddress: __APP_ADDRESS__, version: __BOOKMARKLET_VERSION__ });
