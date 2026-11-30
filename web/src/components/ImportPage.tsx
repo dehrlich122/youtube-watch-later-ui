@@ -51,7 +51,7 @@ export function ImportPage({ bookmarkletLink, store, status, onPaste, onGo }: Im
         <p>Some browsers block the new tab. Then the bookmark copies the list instead. Paste it here.</p>
         <label className="field">
           <span className="field__label">Copied list</span>
-          <textarea className="field__control import__paste" rows={4} value={pasted} onChange={(event) => setPasted(event.target.value)} />
+          <textarea className="field__control" rows={4} value={pasted} onChange={(event) => setPasted(event.target.value)} />
         </label>
         <p>
           <button type="button" className="button button--primary" onClick={() => onPaste(pasted)}>

@@ -25,6 +25,7 @@ body {
 
 button,
 input,
+textarea,
 select {
   font: inherit;
   color: inherit;
@@ -408,9 +409,14 @@ select {
   text-decoration: none;
 }
 
-/* The card clips anything outside it, so the focus ring goes inside the card. */
+/* The thumbnail and text block paint over a ring drawn on the link, so the card draws it instead. */
 .card__link:focus-visible {
-  outline-offset: calc(var(--focus-width) * -1);
+  outline: none;
+}
+
+.card--linked:has(.card__link:focus-visible) {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-width);
 }
 
 .card__length {
@@ -487,10 +493,6 @@ select {
 
 /* The Import page */
 
-.import {
-  line-height: var(--leading-normal);
-}
-
 .import p,
 .import ol,
 .import ul {
@@ -542,12 +544,12 @@ select {
 }
 
 .import__progress {
-  margin: 0;
   color: var(--color-text-muted);
 }
 
-.import__paste {
-  width: 100%;
+/* Empty, it is still a flex item in the section's column, so cancel the extra gap it brings. */
+.import__status:empty {
+  margin-top: calc(var(--space-3) * -1);
 }
 
 .import__note {
