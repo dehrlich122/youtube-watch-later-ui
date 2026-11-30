@@ -69,7 +69,10 @@ interface ImportLogEntryBase {
   summary: ImportSummary;
 }
 
-/** The first entry, and any entry after the list or the log was forgotten: the whole list as the bookmarklet read it. */
+/**
+ * The first entry, and any entry that does not follow the import the stored list came from (the list or the log was
+ * forgotten, or an entry was not saved): the whole list as the bookmarklet read it.
+ */
 export interface FullLogEntry extends ImportLogEntryBase {
   kind: "full";
   /** In list order. */
@@ -102,10 +105,13 @@ export function emptyImportLog(): ImportLog {
 }
 
 /**
- * A new log with one entry added for this import; the input log is not changed. The entry is "full" (the
- * payload's videos as read) when the log has no entries or `result.first` is true (there was no stored list to
- * compare with); otherwise it is "changes", built from `result.added`, `result.removed` and `result.changed`, so
- * that applying it to the list as of the previous entry gives exactly the payload's videos.
+ * A new log with one entry added for this import; the input log is not changed. The entry is "changes", built from
+ * `result.added`, `result.removed` and `result.changed`, only when the log's last entry is the import that the stored
+ * list came from: its `importedAt` equals `result.previousImportedAt`. Then applying it to the list as of that entry
+ * gives exactly the payload's videos. In every other case the entry is "full" (the payload's videos as read): the log
+ * is empty, there was no stored list (`result.first`), or the last entry is not the stored list's import (the log was
+ * cleared or an entry was not saved while the library was). So no caller has to check that the log and the library
+ * are in step; a mismatch costs a full entry, never a wrong rebuild.
  */
 export function appendImportLogEntry(
   log: ImportLog,
@@ -125,7 +131,8 @@ export function appendImportLogEntry(
   if (payload.headerCount !== undefined) base.headerCount = payload.headerCount;
 
   let entry: ImportLogEntry;
-  if (log.entries.length === 0 || result.first) {
+  const last = log.entries[log.entries.length - 1];
+  if (!last || result.first || last.importedAt !== result.previousImportedAt) {
     entry = { ...base, kind: "full", videos: payload.videos.map((row) => ({ ...row })) };
   } else {
     // New videos are logged as the bookmarklet read them (an explicit `unavailable`), not as the library keeps them.
