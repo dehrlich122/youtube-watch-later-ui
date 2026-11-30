@@ -1,5 +1,9 @@
 // What the browse view does with the list of videos: filter, sort, group, count and pick. Pure functions over
 // `Video[]`; none of them changes its input. The doc comments are the contract.
+//
+// Since M2 a video may lack its channel, length and every classified field (genre, format, upload date, summary;
+// see `Video`). Each function says what it does with a missing value. On fully classified videos (the sample) the
+// behaviour is exactly M1's.
 import { FORMATS, type Format, GENRES, type Genre, type Video } from "shared";
 
 /** Length buckets, shortest first. Boundaries are in whole minutes and the lower bound is inclusive. */
@@ -47,6 +51,20 @@ export const GROUP_LABELS: Record<GroupKey, string> = {
 };
 
 /**
+ * The key of the section (in `groupVideos`) and of the channel (in `channelKey`) for a video that lacks the field.
+ * No genre, format, length bucket or `UC…` channel id is spelled this way, so it cannot collide with a real one.
+ */
+export const MISSING_KEY = "none";
+
+/** Section titles for the videos that lack the field being grouped on. */
+const MISSING_LABELS: Record<Exclude<GroupKey, "none">, string> = {
+  genre: "No genre yet",
+  format: "No format yet",
+  length: "No length",
+  channel: "No channel",
+};
+
+/**
  * Which videos to show. Within one list the choices are alternatives (any of them matches); across fields they
  * all have to match. An empty list means no restriction on that field.
  */
@@ -54,7 +72,7 @@ export interface Filters {
   genres: Genre[];
   lengths: LengthBucket[];
   formats: Format[];
-  /** `Video.channelId` values. */
+  /** `channelKey` values: the `Video.channelId` for every video that has one. */
   channelIds: string[];
   /** Free text; blank means no search. See `filterVideos`. */
   search: string;
@@ -70,7 +88,7 @@ export interface Totals {
 
 /** One titled section of the grid. */
 export interface VideoGroup extends Totals {
-  /** Stable key for React: the genre, format, bucket or channel id, or "all" for the "none" grouping. */
+  /** Stable key for React: the genre, format, bucket or `channelKey`, `MISSING_KEY`, or "all" for the "none" grouping. */
   key: string;
   /** Section title: the genre, format or channel name (the latest one seen; see `groupVideos`), the bucket's label, or "All videos". */
   label: string;
@@ -93,6 +111,15 @@ export interface MinutesPick {
   of: number;
 }
 
+/** Which of the optional fields at least one video in a list has. See `presentFields`. */
+export interface PresentFields {
+  genre: boolean;
+  format: boolean;
+  uploadedAt: boolean;
+  /** A channel name or a channel id. */
+  channel: boolean;
+}
+
 /**
  * The bucket a length falls in: under 5 minutes (below 300 s), 5 to 20 (300 s up to but not including 1200 s),
  * 20 to 60 (1200 s up to but not including 3600 s), over 60 (3600 s and above).
@@ -105,23 +132,40 @@ export function lengthBucket(lengthSeconds: number): LengthBucket {
 }
 
 /**
- * The videos that match every filter, in their original order. Hidden videos are always left out.
+ * What stands in for a video's channel when filtering and grouping: its `channelId`; for a video with a channel
+ * name but no id, "name:" followed by the name (so those videos still group together); for a video with neither,
+ * `MISSING_KEY`. Channel ids start with "UC", so the three kinds never collide.
+ */
+export function channelKey(video: Video): string {
+  if (video.channelId !== undefined) return video.channelId;
+  if (video.channelName !== undefined) return `name:${video.channelName}`;
+  return MISSING_KEY;
+}
+
+/**
+ * The videos that match every filter, in their original order. Hidden and unavailable videos are always left out.
+ *
+ * A video that lacks a field never matches a non-empty filter on that field: with no genre it matches no genre
+ * chip, with no format no format chip, with no length no length chip. The channel filter compares `channelKey`.
  *
  * Search: the text is trimmed and split on whitespace; every word has to appear, ignoring case, in the title or
- * the channel name (not necessarily the same one). A blank search matches everything.
+ * the channel name (not necessarily the same one); a missing channel name counts as empty. The summary is not
+ * searched, so a missing one changes nothing. A blank search matches everything.
  */
 export function filterVideos(videos: Video[], filters: Filters): Video[] {
   const words = filters.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return videos.filter((video) => {
-    if (video.hidden) return false;
+    if (video.hidden || video.unavailable) return false;
     if (filters.hideWatched && video.watched) return false;
-    if (filters.genres.length > 0 && !filters.genres.includes(video.genre)) return false;
-    if (filters.formats.length > 0 && !filters.formats.includes(video.format)) return false;
-    if (filters.lengths.length > 0 && !filters.lengths.includes(lengthBucket(video.lengthSeconds))) return false;
-    if (filters.channelIds.length > 0 && !filters.channelIds.includes(video.channelId)) return false;
+    if (filters.genres.length > 0 && !(video.genre && filters.genres.includes(video.genre))) return false;
+    if (filters.formats.length > 0 && !(video.format && filters.formats.includes(video.format))) return false;
+    if (filters.lengths.length > 0) {
+      if (video.lengthSeconds === undefined || !filters.lengths.includes(lengthBucket(video.lengthSeconds))) return false;
+    }
+    if (filters.channelIds.length > 0 && !filters.channelIds.includes(channelKey(video))) return false;
     if (words.length === 0) return true;
     const title = video.title.toLowerCase();
-    const channel = video.channelName.toLowerCase();
+    const channel = (video.channelName ?? "").toLowerCase();
     return words.every((word) => title.includes(word) || channel.includes(word));
   });
 }
@@ -129,6 +173,10 @@ export function filterVideos(videos: Video[], filters: Filters): Video[] {
 /**
  * A sorted copy. Ties keep a fixed order: by title (ignoring case and accents), then by id, so the result never
  * depends on the input order.
+ *
+ * Videos that lack the field sorted on (no `uploadedAt` for the two upload sorts, no `lengthSeconds` for shortest
+ * and longest) come after all the others in both directions, in the tie order among themselves. `firstSeenAt` is
+ * never missing.
  */
 export function sortVideos(videos: Video[], sort: SortKey): Video[] {
   const primary = (a: Video, b: Video): number => {
@@ -138,13 +186,13 @@ export function sortVideos(videos: Video[], sort: SortKey): Video[] {
       case "saved-oldest":
         return compareText(a.firstSeenAt, b.firstSeenAt);
       case "uploaded-newest":
-        return compareText(b.uploadedAt, a.uploadedAt);
+        return missingLast(a.uploadedAt, b.uploadedAt, (x, y) => compareText(y, x));
       case "uploaded-oldest":
-        return compareText(a.uploadedAt, b.uploadedAt);
+        return missingLast(a.uploadedAt, b.uploadedAt, compareText);
       case "shortest":
-        return a.lengthSeconds - b.lengthSeconds;
+        return missingLast(a.lengthSeconds, b.lengthSeconds, (x, y) => x - y);
       case "longest":
-        return b.lengthSeconds - a.lengthSeconds;
+        return missingLast(a.lengthSeconds, b.lengthSeconds, (x, y) => y - x);
     }
   };
   return [...videos].sort((a, b) => primary(a, b) || byTitleThenId(a, b));
@@ -156,8 +204,12 @@ export function sortVideos(videos: Video[], sort: SortKey): Video[] {
  *
  * Section order: "none" gives one section keyed "all" and labelled "All videos"; "length" follows
  * `LENGTH_BUCKETS`; "genre", "format" and "channel" put the largest section first, ties by label (ignoring case
- * and accents). A channel section is labelled with the `channelName` on that channel's video with the latest
- * `firstSeenAt` (ties by id), so the label does not depend on the input order.
+ * and accents). Channels are told apart by `channelKey`. A channel section is labelled with the `channelName` on
+ * that channel's video with the latest `firstSeenAt` (ties by id), so the label does not depend on the input order.
+ *
+ * Videos that lack the field grouped on (no genre, no format, no length, or neither channel name nor id) share one
+ * section keyed `MISSING_KEY` and labelled "No genre yet", "No format yet", "No length" or "No channel", which
+ * comes last whatever its size.
  */
 export function groupVideos(videos: Video[], group: GroupKey): VideoGroup[] {
   if (videos.length === 0) return [];
@@ -174,20 +226,26 @@ export function groupVideos(videos: Video[], group: GroupKey): VideoGroup[] {
     }
     section.videos.push(video);
     section.count += 1;
-    section.totalSeconds += video.lengthSeconds;
+    section.totalSeconds += video.lengthSeconds ?? 0;
   }
 
   const result = [...sections.values()];
+  const missing = (a: VideoGroup, b: VideoGroup) => Number(a.key === MISSING_KEY) - Number(b.key === MISSING_KEY);
   if (group === "length") {
-    return result.sort((a, b) => LENGTH_BUCKETS.indexOf(a.key as LengthBucket) - LENGTH_BUCKETS.indexOf(b.key as LengthBucket));
+    return result.sort(
+      (a, b) =>
+        missing(a, b) || LENGTH_BUCKETS.indexOf(a.key as LengthBucket) - LENGTH_BUCKETS.indexOf(b.key as LengthBucket),
+    );
   }
-  return result.sort((a, b) => b.count - a.count || compareText(a.label, b.label) || compareText(a.key, b.key));
+  return result.sort(
+    (a, b) => missing(a, b) || b.count - a.count || compareText(a.label, b.label) || compareText(a.key, b.key),
+  );
 }
 
-/** Count and total length of the videos. */
+/** Count and total length of the videos. A video with no length is counted but adds nothing to the total. */
 export function totals(videos: Video[]): Totals {
   let totalSeconds = 0;
-  for (const video of videos) totalSeconds += video.lengthSeconds;
+  for (const video of videos) totalSeconds += video.lengthSeconds ?? 0;
   return { count: videos.length, totalSeconds };
 }
 
@@ -195,15 +253,18 @@ export function totals(videos: Video[]): Totals {
  * For each genre, length bucket and format, how many videos would be shown if that chip were the only choice in
  * its own row while every other filter stayed as it is. Example: the "History" count applies the length, format,
  * channel, search and watched filters but not the genre filter. Every key is present, with 0 when nothing
- * matches. Hidden videos are never counted.
+ * matches. Hidden and unavailable videos are never counted, and a video that lacks a genre, length or format is
+ * counted under no chip in that row.
  */
 export function chipCounts(videos: Video[], filters: Filters): ChipCounts {
   const genres = Object.fromEntries(GENRES.map((genre) => [genre, 0])) as Record<Genre, number>;
   const lengths = Object.fromEntries(LENGTH_BUCKETS.map((bucket) => [bucket, 0])) as Record<LengthBucket, number>;
   const formats = Object.fromEntries(FORMATS.map((format) => [format, 0])) as Record<Format, number>;
-  for (const video of filterVideos(videos, { ...filters, genres: [] })) genres[video.genre] += 1;
-  for (const video of filterVideos(videos, { ...filters, lengths: [] })) lengths[lengthBucket(video.lengthSeconds)] += 1;
-  for (const video of filterVideos(videos, { ...filters, formats: [] })) formats[video.format] += 1;
+  for (const video of filterVideos(videos, { ...filters, genres: [] })) if (video.genre) genres[video.genre] += 1;
+  for (const video of filterVideos(videos, { ...filters, lengths: [] })) {
+    if (video.lengthSeconds !== undefined) lengths[lengthBucket(video.lengthSeconds)] += 1;
+  }
+  for (const video of filterVideos(videos, { ...filters, formats: [] })) if (video.format) formats[video.format] += 1;
   return { genres, lengths, formats };
 }
 
@@ -211,18 +272,30 @@ export function chipCounts(videos: Video[], filters: Filters): ChipCounts {
  * The "I have N minutes" picker. `videos` is the already filtered list. Candidates are the videos no longer than
  * `minutes` minutes, ordered longest first (the best use of the time), ties by title (ignoring case and accents) then id. Returns candidate
  * number `attempt` modulo the number of candidates, so attempt 0 is the first suggestion and attempt + 1 always
- * asks for the next one (it wraps around). Returns null when nothing fits or `minutes` is not above zero.
+ * asks for the next one (it wraps around). Returns null when nothing fits or `minutes` is not above zero. A video
+ * with no length is never a candidate.
  */
 export function pickForMinutes(videos: Video[], minutes: number, attempt: number): MinutesPick | null {
   if (!(minutes > 0)) return null;
   const limit = minutes * 60;
   const candidates = videos
-    .filter((video) => video.lengthSeconds <= limit)
-    .sort((a, b) => b.lengthSeconds - a.lengthSeconds || byTitleThenId(a, b));
+    .filter((video) => video.lengthSeconds !== undefined && video.lengthSeconds <= limit)
+    .sort((a, b) => (b.lengthSeconds ?? 0) - (a.lengthSeconds ?? 0) || byTitleThenId(a, b));
   if (candidates.length === 0) return null;
   const whole = Number.isFinite(attempt) ? Math.floor(attempt) : 0;
   const index = ((whole % candidates.length) + candidates.length) % candidates.length;
   return { video: candidates[index], index, of: candidates.length };
+}
+
+/**
+ * Which of genre, format, upload date and channel at least one of `videos` has (a channel counts when the video
+ * has a channel name or a channel id). Every video in the list counts, whatever its hidden, watched or unavailable
+ * flag; an empty list has none of them. The browse view hides the controls for a field no video has (M2
+ * decision 1 a): the genre and format chips and groupings, the two upload-date sorts, grouping by channel.
+ */
+export function presentFields(_videos: Video[]): PresentFields {
+  // M2-3: implement, with tests in library.test.ts.
+  throw new Error("not implemented");
 }
 
 const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
@@ -235,16 +308,24 @@ function compareText(a: string, b: string): number {
   return collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
 }
 
-/** Each channel id's name as shown on its video with the latest `firstSeenAt` (ties by id), whatever the input order. */
+/** `compare` when both values are there; otherwise the missing one goes after, and two missing ones tie. */
+function missingLast<T>(a: T | undefined, b: T | undefined, compare: (x: T, y: T) => number): number {
+  if (a === undefined) return b === undefined ? 0 : 1;
+  if (b === undefined) return -1;
+  return compare(a, b);
+}
+
+/** Each channel key's name as shown on its video with the latest `firstSeenAt` (ties by id), whatever the input order. */
 function latestChannelNames(videos: Video[]): Map<string, string> {
   const latest = new Map<string, Video>();
   for (const video of videos) {
-    const seen = latest.get(video.channelId);
+    const key = channelKey(video);
+    const seen = latest.get(key);
     if (!seen || video.firstSeenAt > seen.firstSeenAt || (video.firstSeenAt === seen.firstSeenAt && video.id > seen.id)) {
-      latest.set(video.channelId, video);
+      latest.set(key, video);
     }
   }
-  return new Map([...latest].map(([channelId, video]) => [channelId, video.channelName]));
+  return new Map([...latest].map(([key, video]) => [key, video.channelName ?? MISSING_LABELS.channel]));
 }
 
 function byTitleThenId(a: Video, b: Video): number {
@@ -258,14 +339,22 @@ function sectionOf(
 ): { key: string; label: string } {
   switch (group) {
     case "genre":
-      return { key: video.genre, label: video.genre };
+      return video.genre ? { key: video.genre, label: video.genre } : missingSection(group);
     case "format":
-      return { key: video.format, label: video.format };
-    case "channel":
-      return { key: video.channelId, label: channelLabels.get(video.channelId) ?? video.channelName };
+      return video.format ? { key: video.format, label: video.format } : missingSection(group);
+    case "channel": {
+      const key = channelKey(video);
+      if (key === MISSING_KEY) return missingSection(group);
+      return { key, label: channelLabels.get(key) ?? video.channelName ?? MISSING_LABELS.channel };
+    }
     case "length": {
+      if (video.lengthSeconds === undefined) return missingSection(group);
       const bucket = lengthBucket(video.lengthSeconds);
       return { key: bucket, label: LENGTH_BUCKET_LABELS[bucket] };
     }
   }
+}
+
+function missingSection(group: Exclude<GroupKey, "none">): { key: string; label: string } {
+  return { key: MISSING_KEY, label: MISSING_LABELS[group] };
 }

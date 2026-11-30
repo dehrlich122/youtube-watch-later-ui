@@ -1,8 +1,9 @@
-import { ENERGY_LEVELS, FORMATS, GENRES } from "shared";
+import { type ClassifiedVideo, ENERGY_LEVELS, FORMATS, GENRES } from "shared";
 import { describe, expect, it } from "vitest";
 import { sampleLibrary } from "./sample";
 
-const videos = sampleLibrary.videos;
+// Every sample video is fully classified; the tests below check each field at run time.
+const videos = sampleLibrary.videos as ClassifiedVideo[];
 const isIsoTimestamp = (value: string) => !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value;
 const countBy = (key: (v: (typeof videos)[number]) => string) => {
   const counts = new Map<string, number>();

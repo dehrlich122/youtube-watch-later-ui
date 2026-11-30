@@ -48,7 +48,11 @@ export const ENERGY_LEVELS = ["Light", "Medium", "Deep"] as const;
 export type Energy = (typeof ENERGY_LEVELS)[number];
 
 /**
- * One video in the Watch Later backlog.
+ * One video in the Watch Later backlog: a sample video, or a real one imported by the bookmarklet (M2) and later
+ * classified by the Worker (M3). One record type for both; what an import cannot supply is optional.
+ *
+ * An absent value is always an absent property, never `null` (as in `ExportPayload`). The fields marked
+ * "absent until classified" are filled by the Worker in M3; an imported video has none of them yet.
  *
  * Dates are UTC timestamps in the form `Date.prototype.toISOString()` gives (`2024-03-05T14:12:00.000Z`), so
  * they compare correctly as plain strings.
@@ -57,32 +61,71 @@ export interface Video {
   /** The YouTube video id. */
   id: string;
   title: string;
-  channelName: string;
-  /** The YouTube channel id; stable when a channel renames itself. */
-  channelId: string;
-  /** Length in whole seconds, always above zero. */
-  lengthSeconds: number;
-  /** When the video was published on YouTube. */
-  uploadedAt: string;
+  /** Absent when YouTube shows no channel for the video (one real row had none: an auto-generated or music item). */
+  channelName?: string;
+  /** The YouTube `UC…` channel id; stable when a channel renames itself. Absent when the page did not give one. */
+  channelId?: string;
+  /** Length in whole seconds, above zero. Absent when YouTube shows no length (a live stream or upcoming premiere). */
+  lengthSeconds?: number;
+  /** When the video was published on YouTube. Absent until classified. */
+  uploadedAt?: string;
   /** When the app first saw the video in Watch Later; YouTube does not say when it was saved. */
   firstSeenAt: string;
-  genre: Genre;
-  /** A few short free-text topics within the genre, most specific last. May be empty. */
-  subTopics: string[];
-  format: Format;
-  energy: Energy;
-  /** One-line summary of what the video is about. */
-  summary: string;
-  viewCount: number;
+  /** Absent until classified. */
+  genre?: Genre;
+  /** A few short free-text topics within the genre, most specific last. May be empty. Absent until classified. */
+  subTopics?: string[];
+  /** Absent until classified. */
+  format?: Format;
+  /** Absent until classified. */
+  energy?: Energy;
+  /** One-line summary of what the video is about. Absent until classified. */
+  summary?: string;
+  /** Absent until classified. */
+  viewCount?: number;
+  /** Place in Watch Later, from 1, as of the last import. Absent on sample data. */
+  position?: number;
+  /** A private or deleted video still on Watch Later: kept, but left out of every view. Absent means available. */
+  unavailable?: boolean;
   /** Marked watched in this app (it cannot remove videos from Watch Later itself). */
   watched: boolean;
   /** Hidden by the user: views leave it out entirely. */
   hidden: boolean;
 }
 
+/**
+ * A `Video` with every optional field present, as the sample's are and as a video is once the Worker has classified
+ * it. Not a second record: the same shape, narrowed, for code and tests that rely on the fields being there.
+ * (`position` and `unavailable` stay optional: they come from an import, not from classification.)
+ */
+export type ClassifiedVideo = Video &
+  Required<
+    Pick<
+      Video,
+      | "channelName"
+      | "channelId"
+      | "lengthSeconds"
+      | "uploadedAt"
+      | "genre"
+      | "subTopics"
+      | "format"
+      | "energy"
+      | "summary"
+      | "viewCount"
+    >
+  >;
+
 /** Everything the app knows about one person's backlog. */
 export interface Library {
+  /** The videos on Watch Later as of the last import (or the sample), in list order. */
   videos: Video[];
   /** When the library last changed, in the same form as the dates in `Video`. */
   updatedAt: string;
+  /**
+   * Videos that were imported once and are no longer on Watch Later (M2 decision 4 a): stored but never shown, so
+   * M3 does not classify a video twice and a video that comes back keeps its `firstSeenAt`. Absent means empty.
+   */
+  archive?: Video[];
+  /** When the list was last imported. Absent for a library that has never been imported (the sample). */
+  lastImportedAt?: string;
 }

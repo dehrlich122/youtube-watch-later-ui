@@ -1,0 +1,77 @@
+// Bringing a list from the bookmarklet into the stored library: merge, archive, and say what changed. Pure: the
+// caller validates the payload first (`validateExportPayload` in shared), then saves the result (storage.ts) and
+// logs it (importLog.ts).
+import type { ExportPayload, Library, Video } from "shared";
+
+/** How an import arrived: the tab hand-off (`postMessage`) or the paste box (the clipboard fallback). */
+export type ImportVia = "tab" | "paste";
+
+/** The numbers the import summary shows, and the import log records. */
+export interface ImportSummary {
+  /** Rows the bookmarklet read: `payload.videos.length`. */
+  found: number;
+  /** Videos on the list that were not on the stored list before, including any that came back from the archive. */
+  added: number;
+  /** Videos on the stored list that are no longer on Watch Later; they moved to the archive. */
+  removed: number;
+  /**
+   * Videos on both lists whose title, channel name, channel id, length or unavailable flag changed. A change of
+   * position alone is not counted (every addition or removal moves the videos after it), though it is still applied
+   * and logged.
+   */
+  updated: number;
+  /** Rows flagged unavailable plus `payload.hiddenUnavailableCount`. */
+  unavailable: number;
+}
+
+/** The fields an import can change on a video that was already on the list. */
+export const IMPORTED_FIELDS = ["title", "channelName", "channelId", "lengthSeconds", "position", "unavailable"] as const;
+export type ImportedField = (typeof IMPORTED_FIELDS)[number];
+
+/** One video that was on the list before and after, with what the import changed on it. */
+export interface VideoChange {
+  id: string;
+  /** The new value of each field in `IMPORTED_FIELDS` that changed to a value. */
+  set: Partial<Pick<Video, ImportedField>>;
+  /** Each field in `IMPORTED_FIELDS` that was there before and is absent now (e.g. the channel went). */
+  cleared: ImportedField[];
+}
+
+/** What `mergeImport` gives back. */
+export interface ImportResult {
+  /** The library to save and show. */
+  library: Library;
+  summary: ImportSummary;
+  /** The import's time, as passed in: every new video's `firstSeenAt`, and the import log entry's time. */
+  importedAt: string;
+  /** True when there was no stored list to merge with: everything was added, and the log entry holds the full list. */
+  first: boolean;
+  /** The videos added (as they are in the new library), in list order. */
+  added: Video[];
+  /** The videos removed (as they were in the stored library), in their old list order. */
+  removed: Video[];
+  /** The videos on both lists with any field in `IMPORTED_FIELDS` changed, position included, in list order. */
+  changed: VideoChange[];
+}
+
+/**
+ * Merges a validated payload with the stored library (null when nothing is stored; the sample is never passed in).
+ *
+ * - A video new to the list is added with `firstSeenAt` = `importedAt`, `watched` and `hidden` false, and the
+ *   title, channel name, channel id, length, position and unavailable flag from the payload (absent in the payload
+ *   means absent on the video; `unavailable` is set only when true).
+ * - A video already on the list keeps its `firstSeenAt`, `watched`, `hidden` and every classified field, and takes
+ *   the payload's title, channel name, channel id, length, position and unavailable flag (a field the payload
+ *   lacks is removed from the video).
+ * - A video on the stored list but not in the payload moves to the archive, unchanged.
+ * - A video in the archive that is in the payload again leaves the archive and comes back with its original
+ *   `firstSeenAt`, `watched`, `hidden` and classified fields, taking the payload's fields as above. It counts as
+ *   added.
+ *
+ * The new library's `videos` are in payload order; its `archive` holds the old archive less the videos that came
+ * back, then the videos just removed; `updatedAt` and `lastImportedAt` are `importedAt`. Neither input is changed.
+ */
+export function mergeImport(_stored: Library | null, _payload: ExportPayload, _importedAt: string): ImportResult {
+  // M2-2: implement, with tests in import.test.ts.
+  throw new Error("not implemented");
+}

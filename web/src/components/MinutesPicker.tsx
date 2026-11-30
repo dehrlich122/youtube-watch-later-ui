@@ -52,8 +52,9 @@ export function MinutesPicker({ minutes, pick, onSuggest, onAnother, onClear }: 
             {pick ? (
               <>
                 <p className="picker__title">{pick.video.title}</p>
+                {/* M2-3: a pick always has a length (pickForMinutes skips videos without one); a missing channel name leaves "· " leading the line. */}
                 <p className="picker__meta">
-                  {pick.video.channelName} · {formatDuration(pick.video.lengthSeconds)} · {pick.index + 1} of {pick.of}
+                  {pick.video.channelName} · {formatDuration(pick.video.lengthSeconds ?? 0)} · {pick.index + 1} of {pick.of}
                 </p>
               </>
             ) : (

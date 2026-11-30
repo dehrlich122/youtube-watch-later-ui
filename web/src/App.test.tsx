@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import type { Video } from "shared";
+import type { ClassifiedVideo, Video } from "shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { sampleLibrary } from "./data/sample";
@@ -7,7 +7,8 @@ import { formatDuration } from "./lib/duration";
 import { filterVideos } from "./lib/library";
 import { DEFAULT_VIEW_STATE } from "./lib/viewState";
 
-const SAMPLE = sampleLibrary.videos;
+// Every sample video is fully classified (web/src/data/sample.test.ts checks it).
+const SAMPLE = sampleLibrary.videos as ClassifiedVideo[];
 
 beforeEach(() => window.history.replaceState(null, "", "/"));
 afterEach(() => vi.restoreAllMocks());
@@ -67,7 +68,7 @@ describe("App", () => {
 
   it("narrows the header count to a genre chip, widens with a second, and All clears the row", () => {
     render(<App />);
-    const only = (genres: Video["genre"][]) => filterVideos(SAMPLE, { ...DEFAULT_VIEW_STATE, genres }).length;
+    const only = (genres: ClassifiedVideo["genre"][]) => filterVideos(SAMPLE, { ...DEFAULT_VIEW_STATE, genres }).length;
     fireEvent.click(chip("Genre", /^Technology/));
     expect(chip("Genre", /^Technology/).getAttribute("aria-pressed")).toBe("true");
     expect(headerCount()).toBe(only(["Technology"]));
@@ -285,7 +286,7 @@ describe("pre-QA2 fixes (M1-S)", () => {
     });
 
     it("keeps the other channel when one of two is removed", () => {
-      const other = SAMPLE.find((v) => v.channelId !== channelId) as Video;
+      const other = SAMPLE.find((v) => v.channelId !== channelId) as ClassifiedVideo;
       window.history.replaceState(null, "", `/?channel=${encodeURIComponent(channelId)}&channel=${encodeURIComponent(other.channelId)}`);
       render(<App />);
       fireEvent.click(screen.getByRole("button", { name: `Remove channel filter ${name}` }));
