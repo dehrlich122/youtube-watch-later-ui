@@ -40,24 +40,95 @@ export type Loaded<T> = { status: "empty" } | { status: "ok"; value: T } | { sta
  * stored list could not be read, and the next import or forget replaces it. A copy with an older schema is migrated
  * on the way out. Never throws.
  */
-export function loadLibrary(_store: KeyValueStore): Loaded<Library> {
-  // M2-2: implement, with tests in storage.test.ts.
-  throw new Error("not implemented");
+export function loadLibrary(store: KeyValueStore): Loaded<Library> {
+  return loadStored(store, LIBRARY_STORAGE_KEY, "saved list", LIBRARY_SCHEMA_VERSION, "schema", (parsed) =>
+    isStoredLibrary(parsed) ? parsed.library : null,
+  );
 }
 
 /** Writes the library as a `StoredLibrary` with the current schema, replacing what was there. Throws what the store throws. */
-export function saveLibrary(_store: KeyValueStore, _library: Library): void {
-  // M2-2: implement.
-  throw new Error("not implemented");
+export function saveLibrary(store: KeyValueStore, library: Library): void {
+  const stored: StoredLibrary = { schema: LIBRARY_SCHEMA_VERSION, library };
+  store.setItem(LIBRARY_STORAGE_KEY, JSON.stringify(stored));
 }
 
 /**
  * Removes the stored library, so the app goes back to the sample (M2 decision 3 a: "Forget this list"). The import
  * log is kept; it has its own clear (`clearImportLog`).
  */
-export function forgetLibrary(_store: KeyValueStore): void {
-  // M2-2: implement.
-  throw new Error("not implemented");
+export function forgetLibrary(store: KeyValueStore): void {
+  store.removeItem(LIBRARY_STORAGE_KEY);
+}
+
+/**
+ * Reads one stored value for `loadLibrary` and `loadImportLog`: "empty" when nothing is there, "unreadable" (with a
+ * reason that names `what`) when it is not JSON, when `read` finds the wrong shape (returns null), or when its
+ * version number (the property `versionKey`) is newer than `currentVersion`. Never throws, and never changes the store.
+ */
+export function loadStored<T>(
+  store: KeyValueStore,
+  key: string,
+  what: string,
+  currentVersion: number,
+  versionKey: string,
+  read: (parsed: unknown) => T | null,
+): Loaded<T> {
+  let text: string | null;
+  try {
+    text = store.getItem(key);
+  } catch {
+    return { status: "unreadable", reason: `The browser would not let the ${what} be read (storage is switched off or blocked).` };
+  }
+  if (text === null) return { status: "empty" };
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { status: "unreadable", reason: `The ${what} is not valid JSON, so it could not be read.` };
+  }
+  const version = isRecord(parsed) ? parsed[versionKey] : undefined;
+  if (typeof version === "number" && version > currentVersion) {
+    return {
+      status: "unreadable",
+      reason: `The ${what} was written by a newer version of this app (${versionKey} ${version}; this version reads up to ${currentVersion}).`,
+    };
+  }
+  const value = read(parsed);
+  if (value === null) {
+    return { status: "unreadable", reason: `The ${what} is not in a shape this app recognises, so it could not be read.` };
+  }
+  return { status: "ok", value };
+}
+
+/** Whether the value is a plain object (not null, not an array). */
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** A `StoredLibrary` of a schema this version reads, with a list whose videos have at least the fields every view needs. */
+function isStoredLibrary(value: unknown): value is StoredLibrary {
+  if (!isRecord(value) || !Number.isInteger(value.schema) || (value.schema as number) < 1) return false;
+  const library = value.library;
+  if (!isRecord(library) || typeof library.updatedAt !== "string") return false;
+  if (library.lastImportedAt !== undefined && typeof library.lastImportedAt !== "string") return false;
+  // Older schemas would be migrated here (M3 adds the first one); schema 1 is the oldest there is.
+  return isVideoList(library.videos) && (library.archive === undefined || isVideoList(library.archive));
+}
+
+function isVideoList(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (video) =>
+        isRecord(video) &&
+        typeof video.id === "string" &&
+        typeof video.title === "string" &&
+        typeof video.firstSeenAt === "string" &&
+        typeof video.watched === "boolean" &&
+        typeof video.hidden === "boolean",
+    )
+  );
 }
 
 /** A `KeyValueStore` held in memory, empty to start with, for tests and for a browser with storage switched off. */
