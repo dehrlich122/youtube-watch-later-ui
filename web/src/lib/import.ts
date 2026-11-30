@@ -1,7 +1,7 @@
 // Bringing a list from the bookmarklet into the stored library: merge, archive, and say what changed. Pure: the
 // caller validates the payload first (`validateExportPayload` in shared), then saves the result (storage.ts) and
 // logs it (importLog.ts).
-import type { ExportPayload, Library, Video } from "shared";
+import type { ExportedVideo, ExportPayload, Library, Video } from "shared";
 
 /** How an import arrived: the tab hand-off (`postMessage`) or the paste box (the clipboard fallback). */
 export type ImportVia = "tab" | "paste";
@@ -71,7 +71,91 @@ export interface ImportResult {
  * The new library's `videos` are in payload order; its `archive` holds the old archive less the videos that came
  * back, then the videos just removed; `updatedAt` and `lastImportedAt` are `importedAt`. Neither input is changed.
  */
-export function mergeImport(_stored: Library | null, _payload: ExportPayload, _importedAt: string): ImportResult {
-  // M2-2: implement, with tests in import.test.ts.
-  throw new Error("not implemented");
+export function mergeImport(stored: Library | null, payload: ExportPayload, importedAt: string): ImportResult {
+  const before = stored?.videos ?? [];
+  const oldArchive = stored?.archive ?? [];
+  const storedById = new Map(before.map((video) => [video.id, video]));
+  const archivedById = new Map(oldArchive.map((video) => [video.id, video]));
+  const payloadIds = new Set(payload.videos.map((row) => row.id));
+
+  const videos: Video[] = [];
+  const added: Video[] = [];
+  const changed: VideoChange[] = [];
+  let updated = 0;
+  for (const row of payload.videos) {
+    const onList = storedById.get(row.id);
+    const video = takeRow(onList ?? archivedById.get(row.id), row, importedAt);
+    videos.push(video);
+    if (!onList) {
+      added.push(video);
+      continue;
+    }
+    const change = diffVideo(onList, video);
+    if (!change) continue;
+    changed.push(change);
+    // Position moves whenever anything before the video is added or removed; it is not an update to the video.
+    if (Object.keys(change.set).some((field) => field !== "position") || change.cleared.some((field) => field !== "position")) {
+      updated += 1;
+    }
+  }
+
+  const removed = before.filter((video) => !payloadIds.has(video.id));
+  const archive = [...oldArchive.filter((video) => !payloadIds.has(video.id)), ...removed];
+  return {
+    library: { ...stored, videos, updatedAt: importedAt, archive, lastImportedAt: importedAt },
+    summary: {
+      found: payload.videos.length,
+      added: added.length,
+      removed: removed.length,
+      updated,
+      unavailable: payload.videos.filter((row) => row.unavailable).length + payload.hiddenUnavailableCount,
+    },
+    importedAt,
+    first: stored === null,
+    added,
+    removed,
+    changed,
+  };
+}
+
+/** A new video, or the one already known (from the list or the archive) with the payload's fields taken over it. */
+function takeRow(existing: Video | undefined, row: ExportedVideo, importedAt: string): Video {
+  const video: Video = {
+    ...existing,
+    id: row.id,
+    title: row.title,
+    position: row.position,
+    firstSeenAt: existing?.firstSeenAt ?? importedAt,
+    watched: existing?.watched ?? false,
+    hidden: existing?.hidden ?? false,
+  };
+  delete video.channelName;
+  delete video.channelId;
+  delete video.lengthSeconds;
+  delete video.unavailable;
+  if (row.channelName !== undefined) video.channelName = row.channelName;
+  if (row.channelId !== undefined) video.channelId = row.channelId;
+  if (row.lengthSeconds !== undefined) video.lengthSeconds = row.lengthSeconds;
+  if (row.unavailable) video.unavailable = true;
+  return video;
+}
+
+/** What changed in the imported fields between a video as it was stored and as it is now; null when nothing did. */
+function diffVideo(was: Video, now: Video): VideoChange | null {
+  const set: Record<string, unknown> = {};
+  const cleared: ImportedField[] = [];
+  for (const field of IMPORTED_FIELDS) {
+    const from = fieldValue(was, field);
+    const to = fieldValue(now, field);
+    if (from === to) continue;
+    if (to === undefined) cleared.push(field);
+    else set[field] = to;
+  }
+  if (cleared.length === 0 && Object.keys(set).length === 0) return null;
+  return { id: now.id, set: set as VideoChange["set"], cleared };
+}
+
+/** The field's value, with "not unavailable" (absent or false) read the same, as an import writes it. */
+function fieldValue(video: Video, field: ImportedField): unknown {
+  return field === "unavailable" ? (video.unavailable === true ? true : undefined) : video[field];
 }
