@@ -6,9 +6,11 @@ interface VideoGridProps {
   groups: VideoGroup[];
   /** False for the "None" grouping: one grid and no section title. */
   titled: boolean;
+  /** Whether the list is an imported one (cards link to YouTube) rather than the sample. */
+  imported: boolean;
 }
 
-export function VideoGrid({ groups, titled }: VideoGridProps) {
+export function VideoGrid({ groups, titled, imported }: VideoGridProps) {
   return (
     <div className="sections">
       {groups.map((group) => (
@@ -21,7 +23,7 @@ export function VideoGrid({ groups, titled }: VideoGridProps) {
           ) : null}
           <div className="grid">
             {group.videos.map((video) => (
-              <VideoCard key={video.id} video={video} />
+              <VideoCard key={video.id} video={video} imported={imported} />
             ))}
           </div>
         </section>

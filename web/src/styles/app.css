@@ -250,6 +250,13 @@ select {
   color: inherit;
 }
 
+/* The one quiet line that says why genre or format controls are missing. */
+.filters__note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
 .controls {
   display: flex;
   flex-wrap: wrap;
@@ -292,6 +299,10 @@ select {
   margin: 0;
   font-weight: var(--weight-bold);
   overflow-wrap: anywhere;
+}
+
+.picker__title a {
+  color: inherit;
 }
 
 .picker__meta {
@@ -368,6 +379,40 @@ select {
   text-align: center;
 }
 
+/* A video with no genre: a neutral block, used while the thumbnail loads and when it cannot. */
+.card__block--plain {
+  background: var(--color-surface-muted);
+}
+
+/* The real thumbnail fills the block, so the grid keeps its shape whether or not the image has arrived. */
+.card__thumb {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* An imported card is one link; the padding moves inside it so the whole card is clickable. */
+.card--linked {
+  padding-bottom: 0;
+}
+
+.card__link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding-bottom: var(--space-3);
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The card clips anything outside it, so the focus ring goes inside the card. */
+.card__link:focus-visible {
+  outline-offset: calc(var(--focus-width) * -1);
+}
+
 .card__length {
   position: absolute;
   right: var(--space-2);
@@ -389,6 +434,10 @@ select {
   overflow-wrap: anywhere;
   font-size: var(--text-md);
   line-height: var(--leading-tight);
+}
+
+.card__link:hover .card__title {
+  text-decoration: underline;
 }
 
 .card__channel,

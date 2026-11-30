@@ -11,10 +11,13 @@ import {
   filterVideos,
   groupVideos,
   lengthBucket,
+  MISSING_KEY,
   pickForMinutes,
+  presentFields,
   sortVideos,
   totals,
 } from "./library";
+import { T0, T1, deepFreeze, storedVideo } from "./importTestBuilders";
 
 function video(over: Partial<Video> & { id: string }): Video {
   return {
@@ -477,5 +480,279 @@ describe("pickForMinutes", () => {
 
   it("copes with a negative attempt by counting back from the end", () => {
     expect(pickForMinutes(list, 10, -1)).toEqual({ video: v3, index: 2, of: 3 });
+  });
+});
+
+// What an imported video looks like before it is classified: a title, usually a channel and a length, and nothing
+// else (see `Video`). `storedVideo` is that bare record.
+describe("videos with missing values", () => {
+  const bare = (id: string, over: Partial<Video> = {}) => storedVideo(id, over);
+  const full = (id: string, over: Partial<Video> = {}) => video({ id, ...over });
+  const NAMED_ONLY = { channelName: "Named Only" };
+
+  describe("presentFields", () => {
+    it("is true for a field when any video in a mixed list has it", () => {
+      const list = [bare("a"), bare("b", { genre: "Music" }), bare("c", { uploadedAt: T1 }), bare("d", { format: "Essay" })];
+      expect(presentFields(list)).toEqual({ genre: true, format: true, uploadedAt: true, channel: false });
+    });
+
+    it("is false for every field when no video has any", () => {
+      expect(presentFields([bare("a", { lengthSeconds: 60 }), bare("b")])).toEqual({
+        genre: false,
+        format: false,
+        uploadedAt: false,
+        channel: false,
+      });
+    });
+
+    it("has no field for an empty list", () => {
+      expect(presentFields([])).toEqual({ genre: false, format: false, uploadedAt: false, channel: false });
+    });
+
+    it("counts a channel known by name only, and one known by id only", () => {
+      expect(presentFields([bare("a", NAMED_ONLY)]).channel).toBe(true);
+      expect(presentFields([bare("a", { channelId: "UC-x" })]).channel).toBe(true);
+    });
+
+    it("counts hidden, watched and unavailable videos", () => {
+      const list = [
+        bare("a", { genre: "Music", hidden: true }),
+        bare("b", { format: "Vlog", unavailable: true }),
+        bare("c", { uploadedAt: T1, watched: true }),
+        bare("d", { channelName: "X", hidden: true, unavailable: true }),
+      ];
+      expect(presentFields(list)).toEqual({ genre: true, format: true, uploadedAt: true, channel: true });
+    });
+
+    it("does not change its input", () => {
+      const list = deepFreeze([bare("a"), bare("b", { genre: "Music" })]);
+      expect(() => presentFields(list)).not.toThrow();
+    });
+  });
+
+  describe("filterVideos", () => {
+    const withAll = full("all", { genre: "History", format: "Essay", lengthSeconds: 600, channelId: "UC-a" });
+    const bareOne = bare("bare");
+    const list = [withAll, bareOne];
+
+    it("never matches a genre chip for a video with no genre", () => {
+      expect(ids(filterVideos(list, { ...NO_FILTERS, genres: ["History"] }))).toEqual(["all"]);
+      expect(ids(filterVideos([bareOne], { ...NO_FILTERS, genres: ["History", "Music"] }))).toEqual([]);
+    });
+
+    it("never matches a format chip for a video with no format", () => {
+      expect(ids(filterVideos(list, { ...NO_FILTERS, formats: ["Essay"] }))).toEqual(["all"]);
+      expect(ids(filterVideos([bareOne], { ...NO_FILTERS, formats: ["Essay"] }))).toEqual([]);
+    });
+
+    it("never matches a length chip for a video with no length", () => {
+      const noLength = bare("nl");
+      for (const bucket of LENGTH_BUCKETS) {
+        expect(ids(filterVideos([noLength], { ...NO_FILTERS, lengths: [bucket] }))).toEqual([]);
+      }
+      expect(ids(filterVideos([noLength], { ...NO_FILTERS, lengths: [...LENGTH_BUCKETS] }))).toEqual([]);
+    });
+
+    it("compares the channel key: id, else name, else the missing key", () => {
+      const byId = bare("byId", { channelId: "UC-a", channelName: "A" });
+      const byName = bare("byName", NAMED_ONLY);
+      const nameAgain = bare("nameAgain", NAMED_ONLY);
+      const none = bare("none");
+      const everyone = [byId, byName, nameAgain, none];
+      expect(ids(filterVideos(everyone, { ...NO_FILTERS, channelIds: ["UC-a"] }))).toEqual(["byId"]);
+      expect(ids(filterVideos(everyone, { ...NO_FILTERS, channelIds: ["name:Named Only"] }))).toEqual(["byName", "nameAgain"]);
+      expect(ids(filterVideos(everyone, { ...NO_FILTERS, channelIds: [MISSING_KEY] }))).toEqual(["none"]);
+    });
+
+    it("leaves out unavailable videos, even with no filter", () => {
+      expect(ids(filterVideos([bare("a"), bare("gone", { unavailable: true })], NO_FILTERS))).toEqual(["a"]);
+    });
+
+    it("searches the title and the channel name, and a missing channel name counts as empty", () => {
+      const noChannel = bare("nc", { title: "Moon landing" });
+      const named = bare("n", { title: "Other", channelName: "Moon Base" });
+      expect(ids(filterVideos([noChannel, named], { ...NO_FILTERS, search: "moon" }))).toEqual(["nc", "n"]);
+      expect(ids(filterVideos([noChannel, named], { ...NO_FILTERS, search: "moon base" }))).toEqual(["n"]);
+      expect(ids(filterVideos([noChannel], { ...NO_FILTERS, search: "undefined" }))).toEqual([]);
+    });
+
+    it("does not search the summary, so a missing one changes nothing", () => {
+      const summarised = bare("s", { title: "Plain", summary: "about volcanoes" });
+      const unsummarised = bare("u", { title: "Plain two" });
+      expect(ids(filterVideos([summarised, unsummarised], { ...NO_FILTERS, search: "volcanoes" }))).toEqual([]);
+      expect(ids(filterVideos([summarised, unsummarised], { ...NO_FILTERS, search: "plain" }))).toEqual(["s", "u"]);
+    });
+
+    it("does not search the sub-topics, so a missing list changes nothing", () => {
+      const topical = bare("t", { title: "Plain", subTopics: ["volcanoes"] });
+      const untopical = bare("n", { title: "Plain two" });
+      expect(ids(filterVideos([topical, untopical], { ...NO_FILTERS, search: "volcanoes" }))).toEqual([]);
+      expect(ids(filterVideos([topical, untopical], { ...NO_FILTERS, search: "plain" }))).toEqual(["t", "n"]);
+    });
+  });
+
+  describe("sortVideos", () => {
+    const early = full("early", { title: "B", uploadedAt: "2020-01-01T00:00:00.000Z", lengthSeconds: 100 });
+    const late = full("late", { title: "C", uploadedAt: "2024-01-01T00:00:00.000Z", lengthSeconds: 900 });
+    const noUpload1 = bare("u1", { title: "Zed", lengthSeconds: 500 });
+    const noUpload2 = bare("u2", { title: "Alpha", lengthSeconds: 500 });
+    const noLength1 = bare("l1", { title: "Yak" });
+    const noLength2 = bare("l2", { title: "Ant" });
+
+    it("puts videos with no upload date last in the newest-upload sort, in title order among themselves", () => {
+      expect(ids(sortVideos([noUpload1, early, noUpload2, late], "uploaded-newest"))).toEqual(["late", "early", "u2", "u1"]);
+    });
+
+    it("puts videos with no upload date last in the oldest-upload sort too", () => {
+      expect(ids(sortVideos([noUpload1, late, noUpload2, early], "uploaded-oldest"))).toEqual(["early", "late", "u2", "u1"]);
+    });
+
+    it("puts videos with no length last in the shortest sort, in title order among themselves", () => {
+      expect(ids(sortVideos([noLength1, late, noLength2, early], "shortest"))).toEqual(["early", "late", "l2", "l1"]);
+    });
+
+    it("puts videos with no length last in the longest sort too", () => {
+      expect(ids(sortVideos([noLength1, early, noLength2, late], "longest"))).toEqual(["late", "early", "l2", "l1"]);
+    });
+
+    it("gives the same result for a list of bare videos whatever the input order", () => {
+      const list = [noUpload1, noUpload2, noLength1, noLength2];
+      for (const sort of SORT_KEYS) {
+        expect(ids(sortVideos([...list].reverse(), sort))).toEqual(ids(sortVideos(list, sort)));
+      }
+    });
+
+    describe("the saved sorts and position", () => {
+      const first = bare("p1", { title: "Zulu", position: 1, firstSeenAt: T1 });
+      const second = bare("p2", { title: "Alpha", position: 2, firstSeenAt: T1 });
+      const third = bare("p3", { title: "Mike", position: 3, firstSeenAt: T1 });
+      const older = bare("old", { title: "Older", position: 1, firstSeenAt: T0 });
+
+      it("puts videos with the same first-seen date in position order, not title order, in both directions", () => {
+        expect(ids(sortVideos([third, first, second], "saved-newest"))).toEqual(["p1", "p2", "p3"]);
+        expect(ids(sortVideos([third, first, second], "saved-oldest"))).toEqual(["p1", "p2", "p3"]);
+      });
+
+      it("still orders by first-seen date before position", () => {
+        expect(ids(sortVideos([third, older, first], "saved-newest"))).toEqual(["p1", "p3", "old"]);
+        expect(ids(sortVideos([third, older, first], "saved-oldest"))).toEqual(["old", "p1", "p3"]);
+      });
+
+      it("falls back to title order when neither video has a position", () => {
+        const x = bare("x", { title: "Beta" });
+        const y = bare("y", { title: "Alpha" });
+        expect(ids(sortVideos([x, y], "saved-newest"))).toEqual(["y", "x"]);
+      });
+
+      it("puts a video without a position after those with one, whatever the input order", () => {
+        const loose = bare("loose", { title: "Aardvark", firstSeenAt: T1 });
+        expect(ids(sortVideos([loose, second, first], "saved-newest"))).toEqual(["p1", "p2", "loose"]);
+        expect(ids(sortVideos([first, second, loose], "saved-newest"))).toEqual(["p1", "p2", "loose"]);
+      });
+
+      it("leaves the shortest sort to the title tie-break", () => {
+        expect(ids(sortVideos([first, second, third], "shortest"))).toEqual(["p2", "p3", "p1"]);
+      });
+    });
+  });
+
+  describe("groupVideos", () => {
+    const named = bare("named", { channelName: "Named", channelId: "UC-n", lengthSeconds: 100 });
+    const nameOnly = bare("nameOnly", { channelName: "Solo", lengthSeconds: 700 });
+
+    it("puts videos with no genre in a last section, 'No genre yet', whatever its size", () => {
+      const list = [bare("g1"), bare("g2"), bare("g3", { genre: "Music" })];
+      expect(groupVideos(list, "genre").map((s) => [s.key, s.label, s.count])).toEqual([
+        ["Music", "Music", 1],
+        [MISSING_KEY, "No genre yet", 2],
+      ]);
+    });
+
+    it("puts videos with no format in a last section, 'No format yet'", () => {
+      const list = [bare("f1"), bare("f2"), bare("f3", { format: "Vlog" })];
+      expect(groupVideos(list, "format").map((s) => [s.key, s.label])).toEqual([
+        ["Vlog", "Vlog"],
+        [MISSING_KEY, "No format yet"],
+      ]);
+    });
+
+    it("puts videos with no length in a last section, 'No length', after the buckets", () => {
+      const list = [bare("n1"), bare("n2"), bare("n3"), bare("long", { lengthSeconds: 4000 }), bare("short", { lengthSeconds: 10 })];
+      expect(groupVideos(list, "length").map((s) => [s.key, s.label, s.count])).toEqual([
+        ["under-5", "<5", 1],
+        ["over-60", "60+", 1],
+        [MISSING_KEY, "No length", 3],
+      ]);
+    });
+
+    it("puts videos with neither channel name nor id in a last section, 'No channel', whatever its size", () => {
+      const list = [bare("n1"), bare("n2"), bare("n3"), named];
+      expect(groupVideos(list, "channel").map((s) => [s.key, s.label, s.count])).toEqual([
+        ["UC-n", "Named", 1],
+        [MISSING_KEY, "No channel", 3],
+      ]);
+    });
+
+    it("groups a channel known only by name together, under its name", () => {
+      const again = bare("again", { channelName: "Solo" });
+      expect(groupVideos([nameOnly, again, named], "channel").map((s) => [s.key, s.label, s.count])).toEqual([
+        ["name:Solo", "Solo", 2],
+        ["UC-n", "Named", 1],
+      ]);
+    });
+
+    it("labels a channel known only by its id 'No channel'", () => {
+      expect(groupVideos([bare("idOnly", { channelId: "UC-x" })], "channel").map((s) => [s.key, s.label])).toEqual([
+        ["UC-x", "No channel"],
+      ]);
+    });
+
+    it("counts a video with no length in its section but adds nothing to the section's total", () => {
+      const [section] = groupVideos([named, bare("nl", { channelName: "Named", channelId: "UC-n" })], "channel");
+      expect(section.count).toBe(2);
+      expect(section.totalSeconds).toBe(100);
+    });
+  });
+
+  describe("totals and chipCounts", () => {
+    const list = [bare("a", { lengthSeconds: 100 }), bare("b"), bare("c", { lengthSeconds: 400 })];
+
+    it("counts videos with no length but adds nothing to the total", () => {
+      expect(totals(list)).toEqual({ count: 3, totalSeconds: 500 });
+    });
+
+    it("counts a video with no length, genre or format under no chip in that row", () => {
+      const counts = chipCounts([...list, bare("g", { genre: "Music", format: "Vlog" })], NO_FILTERS);
+      expect(counts.lengths).toEqual({ "under-5": 1, "5-20": 1, "20-60": 0, "over-60": 0 });
+      expect(counts.genres.Music).toBe(1);
+      expect(Object.values(counts.genres).reduce((x, y) => x + y, 0)).toBe(1);
+      expect(counts.formats.Vlog).toBe(1);
+      expect(Object.values(counts.formats).reduce((x, y) => x + y, 0)).toBe(1);
+    });
+
+    it("applies the other filters to a video with no length in the genre row", () => {
+      const genred = bare("gl", { genre: "Music" });
+      expect(chipCounts([genred], NO_FILTERS).genres.Music).toBe(1);
+      expect(chipCounts([genred], { ...NO_FILTERS, lengths: ["5-20"] }).genres.Music).toBe(0);
+    });
+
+    it("never counts unavailable videos", () => {
+      const gone = bare("gone", { lengthSeconds: 100, unavailable: true });
+      expect(chipCounts([gone], NO_FILTERS).lengths["under-5"]).toBe(0);
+    });
+  });
+
+  describe("pickForMinutes", () => {
+    it("never picks a video with no length, however long it is asked for", () => {
+      const list = [bare("none"), bare("six", { lengthSeconds: 360 })];
+      for (let attempt = 0; attempt < 4; attempt++) {
+        expect(pickForMinutes(list, 100000, attempt)?.video.id).toBe("six");
+      }
+      expect(pickForMinutes(list, 100000, 0)).toMatchObject({ of: 1 });
+    });
+
+    it("returns null when no video has a length", () => {
+      expect(pickForMinutes([bare("a"), bare("b")], 60, 0)).toBeNull();
+    });
   });
 });

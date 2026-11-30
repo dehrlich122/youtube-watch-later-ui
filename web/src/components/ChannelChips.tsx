@@ -1,8 +1,10 @@
 import type { Video } from "shared";
+import { channelKey, MISSING_KEY, MISSING_LABELS } from "../lib/library";
 
 interface ChannelChipsProps {
+  /** `channelKey` values (see `Filters.channelIds`). */
   channelIds: string[];
-  /** Where the channel names come from; an id that matches no video is shown as the id itself. */
+  /** Where the channel names come from; a key that matches no video is shown as the key itself. */
   videos: Video[];
   onRemove: (channelId: string) => void;
 }
@@ -13,7 +15,7 @@ export function ChannelChips({ channelIds, videos, onRemove }: ChannelChipsProps
   return (
     <div className="chip-row__chips">
       {channelIds.map((id) => {
-        const name = videos.find((video) => video.channelId === id)?.channelName ?? id;
+        const name = videos.find((video) => channelKey(video) === id)?.channelName ?? (id === MISSING_KEY ? MISSING_LABELS.channel : id);
         return (
           <span key={id} className="chip chip--tag">
             <span className="chip__name">Channel: {name}</span>
