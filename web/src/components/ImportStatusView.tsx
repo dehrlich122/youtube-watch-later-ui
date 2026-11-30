@@ -15,8 +15,12 @@ interface ImportStatusViewProps {
 /** Progress while the list loads, then the summary or the error; focus moves to the summary or the error when it appears. */
 export function ImportStatusView({ status, onGo }: ImportStatusViewProps) {
   const outcomeRef = useRef<HTMLElement>(null);
-  // Each new status is a new object, so a second refusal moves focus again.
+  // Each new status is a new object, so a second refusal moves focus again. The status already there when this page
+  // opened arrived earlier and is not announced again.
+  const seen = useRef(status);
   useEffect(() => {
+    if (status === seen.current) return;
+    seen.current = status;
     if (status.kind === "error" || status.kind === "done") outcomeRef.current?.focus();
   }, [status]);
 

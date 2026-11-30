@@ -73,6 +73,7 @@ export async function runBookmarklet(config: RunConfig, env: RunEnv = browserEnv
   let sent = { count: 0, skipped: 0 };
 
   const stop = () => {
+    win.removeEventListener("pagehide", stop);
     abort.abort();
     // Closed, or replaced by a second click, before the app confirmed anything: a listening tab is told so.
     if (failure === undefined && tab?.ready && !tab.received) tab.post({ type: HANDOFF_MESSAGES.error, message: STOPPED });
@@ -82,6 +83,8 @@ export async function runBookmarklet(config: RunConfig, env: RunEnv = browserEnv
   };
   const box = createStatusBox(win.document, stop);
   marked[MARKER] = stop;
+  // The YouTube tab closed or reloaded: the app tab is told, as for a close of the box.
+  win.addEventListener("pagehide", stop);
 
   if (!isWatchLaterPage(win.location.href)) {
     box.setText(WRONG_PAGE, "error");

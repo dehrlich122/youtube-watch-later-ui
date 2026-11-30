@@ -360,6 +360,45 @@ describe("runBookmarklet: closing the box tells the app tab (Ra2)", () => {
     expect(s.tab.postMessage).toHaveBeenCalledTimes(before);
   });
 
+  const leave = (s: ReturnType<typeof setup>) => s.win.dispatchEvent(new (s.win as unknown as typeof globalThis).Event("pagehide"));
+
+  it("Rd2: leaving the YouTube page after ready posts one error saying nothing was imported", async () => {
+    const s = setup();
+    const run = runBookmarklet(CONFIG, s.env);
+    s.ready();
+    leave(s);
+    await run;
+    expect(s.posted().filter((m) => m.type === "wlo:error")).toEqual([{ type: "wlo:error", message: STOPPED }]);
+    leave(s);
+    expect(s.posted().filter((m) => m.type === "wlo:error")).toHaveLength(1);
+  });
+
+  it("Rd2: leaving the page after received, or with no ready tab, posts nothing", async () => {
+    const received = setup();
+    received.clock.at(1_000, () => received.received());
+    const run = runBookmarklet(CONFIG, received.env);
+    received.ready();
+    await run;
+    const before = received.tab.postMessage.mock.calls.length;
+    leave(received);
+    expect(received.tab.postMessage).toHaveBeenCalledTimes(before);
+
+    const silent = setup();
+    const second = runBookmarklet(CONFIG, silent.env);
+    leave(silent);
+    await second;
+    expect(silent.tab.postMessage).not.toHaveBeenCalled();
+  });
+
+  it("Rd2: closing the box removes the pagehide listener", async () => {
+    const s = setup();
+    const removed = vi.spyOn(s.win, "removeEventListener");
+    const run = runBookmarklet(CONFIG, s.env);
+    close(s);
+    await run;
+    expect(removed).toHaveBeenCalledWith("pagehide", expect.any(Function));
+  });
+
   it("Ra2: a second click on the bookmark tells the first run's tab", async () => {
     const s = setup();
     const first = runBookmarklet(CONFIG, s.env);

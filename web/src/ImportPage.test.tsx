@@ -475,3 +475,74 @@ describe("Rb2: another tab's import", () => {
     expect(screen.queryByText("Sample data")).toBeNull();
   });
 });
+
+describe("Rd: the status outlives the Import page", () => {
+  const imported = "Your list is imported";
+  const forgetTheList = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Forget this list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, forget it" }));
+  };
+
+  it("Rd1: forgetting the list clears the import summary", () => {
+    renderImport();
+    sendList();
+    expect(screen.getByRole("heading", { name: imported })).toBeTruthy();
+    forgetTheList();
+    expect(screen.queryByRole("heading", { name: imported })).toBeNull();
+    expect(screen.queryByRole("link", { name: /See your list/ })).toBeNull();
+    expect(screen.getByText(/was forgotten/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: "Back to the list" }));
+    fireEvent.click(screen.getByRole("link", { name: "Import" }));
+    expect(screen.queryByRole("heading", { name: imported })).toBeNull();
+    sendList();
+    expect(screen.getByRole("heading", { name: imported })).toBeTruthy();
+  });
+
+  it("Rd1: the list forgotten in another tab clears the import summary", () => {
+    const store = renderImport();
+    sendList();
+    expect(screen.getByRole("heading", { name: imported })).toBeTruthy();
+    store.removeItem(LIBRARY_STORAGE_KEY);
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: LIBRARY_STORAGE_KEY }));
+    });
+    expect(screen.queryByRole("heading", { name: imported })).toBeNull();
+  });
+
+  it("Rd1: a refusal on screen is not cleared by forgetting the list", () => {
+    const store = memoryStore();
+    saveLibrary(store, libraryOf([storedVideo("aaaaaaaaaaa")], { lastImportedAt: T0 }));
+    renderImport(store);
+    sendList({ version: 1, videos: [] });
+    forgetTheList();
+    expect(screen.getByRole("heading", { name: "That list could not be read" })).toBeTruthy();
+  });
+
+  it("Rd5: an error or progress after an accepted import does not replace the summary, a new list does", () => {
+    renderImport();
+    sendList();
+    send({ type: HANDOFF_MESSAGES.error, message: "Stopped on the YouTube tab. Nothing was imported." });
+    send({ type: HANDOFF_MESSAGES.progress, loaded: 40, total: 131 });
+    expect(screen.getByRole("heading", { name: imported })).toBeTruthy();
+    expect(screen.queryByText(/Nothing was imported/)).toBeNull();
+    expect(screen.queryByText(/Reading your list/)).toBeNull();
+    sendList(payloadOf([{ id: "aaaaaaaaaaa" }, { id: "bbbbbbbbbbb" }, { id: "ddddddddddd" }, { id: "eeeeeeeeeee" }]));
+    expect(screen.getByText(/2 videos added since your last import/)).toBeTruthy();
+  });
+
+  it("Rd6: an outcome that arrived earlier does not take focus when the Import page opens", () => {
+    window.history.replaceState(null, "", "/");
+    renderImport();
+    sendList();
+    fireEvent.click(screen.getByRole("link", { name: "Import" }));
+    const summary = screen.getByRole("heading", { name: imported }).closest("section");
+    expect(summary).toBeTruthy();
+    expect(document.activeElement).not.toBe(summary);
+  });
+
+  it("Rd6: an outcome that arrives while the Import page shows takes focus", () => {
+    renderImport();
+    sendList();
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: imported }).closest("section"));
+  });
+});
