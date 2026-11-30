@@ -173,9 +173,14 @@ Three things that make a check or a prompt misleading *(found 2026-11-30)*:
   a variable (`$TEMP`) for the owner's approval. Pipe it: `npm run check 2>&1 | tail -5; echo "exit=${PIPESTATUS[0]}"`.
   Only the session scratchpad folder, written as a literal path, passes.
 
-There is no end-to-end suite yet; `npm run check` (which ends with a production build of the bookmarklet and the
-site) is the whole free check. When a suite is added, put its step back here between 3 and 4: run it for the
-touched area on a fresh server of the orchestrator's own, and never merge while it is running.
+- **The end-to-end run uses fixed ports (4317, 4318)** *(found 2026-11-30)*. Two worktrees running
+  `npm run check` at the same moment collide, and the later one fails at the `e2e` step with "already used". That
+  is not the package's fault: the orchestrator's check on the merged tree decides. Briefs for packages that run
+  side by side say so.
+
+The end-to-end suite (`e2e/`, Playwright, since M2) is part of `npm run check`: it runs after the build, on two
+static servers it starts and stops itself, so chain C needs no separate step and no server of its own. Never
+merge while a check is running.
 
 ## Reviews and the /simplify pipeline
 
