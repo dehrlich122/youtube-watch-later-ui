@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { type Download, expect } from "@playwright/test";
+import { type Download, expect, type Locator } from "@playwright/test";
 import {
   cardFor,
   cards,
@@ -104,6 +104,45 @@ test("an imported list has no genre controls, says why, and its length chips and
   await search.fill("Q&A");
   await expect(cards(app)).toHaveCount(1);
   await expect(cardFor(app, FIXTURE_VIDEOS[5].id)).toHaveCount(1);
+});
+
+test("the built Import page carries the bookmark link", async ({ page }) => {
+  await page.goto(IMPORT_PAGE);
+  await expect(page.getByRole("link", { name: "Import Watch Later" })).toHaveAttribute("href", /^javascript:/);
+});
+
+test("the paste box uses the same font as the search box", async ({ page }) => {
+  await page.goto(SITE);
+  const search = page.getByRole("searchbox", { name: "Search titles and channels" });
+  const font = (box: Locator) =>
+    box.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [style.fontFamily, style.fontSize];
+    });
+  const searchFont = await font(search);
+  await page.goto(IMPORT_PAGE);
+  expect(await font(page.getByLabel("Copied list"))).toEqual(searchFont);
+});
+
+test("an empty status paragraph adds no gap to the stored-list section", async ({ page }) => {
+  await page.goto(IMPORT_PAGE);
+  const section = page.locator('[aria-labelledby="import-stored"]');
+  const before = (await section.boundingBox())?.height;
+  await page.getByRole("status").evaluate((element) => element.remove());
+  expect((await section.boundingBox())?.height).toBe(before);
+});
+
+test("a keyboard-focused imported card draws the focus ring on the card, not the link", async ({ page }) => {
+  const app = await importFromWatchLater(page);
+  await seeList(app);
+  await app.getByRole("searchbox", { name: "Search titles and channels" }).focus();
+  const link = cards(app).first().locator(".card__link");
+  for (let tabs = 0; tabs < 40 && !(await link.evaluate((element) => element === document.activeElement)); tabs++) {
+    await app.keyboard.press("Tab");
+  }
+  await expect(link).toBeFocused();
+  expect(await link.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("none");
+  expect(await cards(app).first().evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe("none");
 });
 
 async function readDownload(download: Download) {
