@@ -1,5 +1,5 @@
 import type { SyncedLibrary } from "../lib/useSyncedLibrary";
-import { enrichmentFailure, enrichmentProgress } from "../lib/syncWords";
+import { enrichmentFailure, enrichmentProgress, labellingNotice, labellingProgressWords } from "../lib/syncWords";
 
 interface EnrichmentLineProps {
   enrichment: SyncedLibrary["enrichment"];
@@ -22,6 +22,38 @@ export function EnrichmentLine({ enrichment, onRetry }: EnrichmentLineProps) {
           <button type="button" className="button" onClick={onRetry}>
             Try again
           </button>
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface LabellingLineProps {
+  labelling: SyncedLibrary["labelling"];
+  onRetry: () => void;
+}
+
+/**
+ * "Labelling: 120 of 3,000" while the videos are labelled, or why it stopped (with "Try again" unless it ends by itself
+ * tomorrow). Under `EnrichmentLine` on both pages, in a live region of the same kind, there before anything is said.
+ */
+export function LabellingLine({ labelling, onRetry }: LabellingLineProps) {
+  const progress = labellingProgressWords(labelling);
+  const notice = labellingNotice(labelling);
+  return (
+    <div className="sync-line" aria-live="polite">
+      {progress === null ? null : <p>{progress}</p>}
+      {notice === null ? null : (
+        <p>
+          {notice.text}
+          {notice.retry ? (
+            <>
+              {" "}
+              <button type="button" className="button" onClick={onRetry}>
+                Try again
+              </button>
+            </>
+          ) : null}
         </p>
       )}
     </div>

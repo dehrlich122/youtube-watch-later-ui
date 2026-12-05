@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type ExportPayload, type ImportLog, type ImportSummary, type ImportVia, type Library, type Video, type VideoPatch, validateExportPayload } from "shared";
 import type { ApiResult } from "./apiClient";
+import { hasVideosToLabel, labellingProgress, runLabelling } from "./labelling";
 import { type ApiContext, applyEnriched, applyMarks, fetchLibrary, fetchLog as fetchLogCall, type PendingMark, runEnrichment, sendImport, sendMark } from "./libraryApi";
 import { clearLibraryCopy, COPY_STORAGE_KEY, copyOf, loadLibraryCopy, saveLibraryCopy } from "./libraryCopy";
 import type { KeyValueStore } from "./storage";
@@ -27,6 +28,23 @@ type EnrichmentState =
   | { kind: "idle" }
   | { kind: "running"; done: number; total: number }
   | { kind: "failed"; message: string; done: number; total: number };
+
+/**
+ * Labelling the videos YouTube found (genre, format, energy, a summary), in passes, after the details are in. Nothing of
+ * it is stored: "paused" and "daily-limit" last until the page is opened again, which simply tries again.
+ */
+export type LabellingState =
+  | { kind: "idle" }
+  | { kind: "running"; done: number; total: number }
+  | { kind: "paused" }
+  | { kind: "daily-limit" }
+  | { kind: "failed"; message: string };
+
+/** The clock labelling's waits use; a fake in tests, so no test waits for real. */
+interface LabellingClock {
+  sleep: (ms: number) => Promise<void>;
+  now: () => number;
+}
 
 /** What `receive` and `receiveText` say. "invalid": refused (here or by the Worker; nothing was added). "not-sent": the Worker could not be reached or failed; `reasons` is its message. "signed-out": there is no session. */
 export type SyncOutcome =
@@ -47,6 +65,10 @@ export interface SyncedLibrary {
   enrichment: EnrichmentState;
   /** Starts the enrichment loop again after it failed, from what is still waiting. Does nothing while a loop runs. */
   retryEnrichment: () => void;
+  /** How far labelling has got, or why it stopped. Runs only when no details are being fetched or wait to be. */
+  labelling: LabellingState;
+  /** Starts labelling again after it failed or paused. Does nothing while a loop runs, or while details are still being fetched. */
+  retryLabelling: () => void;
   /** Takes a list from the tab (any value; it is checked here, and again by the Worker) and imports it. */
   receive: (value: unknown, via: ImportVia) => Promise<SyncOutcome>;
   /** Takes the paste box's text. */
@@ -67,6 +89,8 @@ export interface UseSyncedLibraryArgs {
   session: SyncSession | null;
   /** Defaults to the browser's `fetch`; a fake in tests. Need not be a stable function. */
   fetchFn?: typeof fetch;
+  /** Labelling's sleep and clock; defaults to real ones. A fake in tests. Need not be a stable object. */
+  clock?: LabellingClock;
   /** Called once when any request answers `unauthenticated` (the page then signs out). Need not be a stable function. */
   onUnauthenticated: () => void;
 }
@@ -79,6 +103,7 @@ interface Model {
   load: SyncLoadState;
   refreshing: boolean;
   enrichment: EnrichmentState;
+  labelling: LabellingState;
 }
 
 interface Scope {
@@ -103,14 +128,20 @@ interface Scope {
   looping: boolean;
   /** An import arrived while the loop ran: when the loop ends, the list is asked for again, and the loop starts again if videos wait. */
   rerun: boolean;
+  /** A labelling loop is running. Never at the same time as `looping`. */
+  labelling: boolean;
+  /** Details need fetching while the labelling loop runs: the loop ends after its pass in flight, and enrichment starts. */
+  enrichWaiting: boolean;
+  clock: () => LabellingClock | undefined;
 }
 
-const SIGNED_OUT: Model = { owner: null, library: null, awaiting: 0, load: { kind: "signed-out" }, refreshing: false, enrichment: { kind: "idle" } };
+const IDLE = { kind: "idle" } as const;
+const SIGNED_OUT: Model = { owner: null, library: null, awaiting: 0, load: { kind: "signed-out" }, refreshing: false, enrichment: IDLE, labelling: IDLE };
 
 function initialModel(store: KeyValueStore, email: string | null): Model {
   if (email === null) return SIGNED_OUT;
   const copy = loadLibraryCopy(store, email);
-  const known: Model = { owner: email, library: null, awaiting: 0, load: { kind: "loading" }, refreshing: false, enrichment: { kind: "idle" } };
+  const known: Model = { owner: email, library: null, awaiting: 0, load: { kind: "loading" }, refreshing: false, enrichment: IDLE, labelling: IDLE };
   return copy ? { ...known, library: copy.library ?? null, awaiting: copy.awaitingEnrichment, load: { kind: "ready" } } : known;
 }
 
@@ -169,7 +200,13 @@ async function enrich(scope: Scope): Promise<void> {
     return;
   }
   const total = scope.model.awaiting;
-  if (total <= 0) return;
+  // Nothing to fetch: this is where labelling starts when the page opens (it does nothing if it is running or nothing waits).
+  if (total <= 0) return label(scope, false);
+  // Labelling runs one pass more and gives way: `label` starts this again when it has ended.
+  if (scope.labelling) {
+    scope.enrichWaiting = true;
+    return;
+  }
   scope.looping = true;
   scope.rerun = false;
   change(scope, { enrichment: { kind: "running", done: 0, total } });
@@ -190,6 +227,58 @@ async function enrich(scope: Scope): Promise<void> {
   if (end.ok && scope.rerun) {
     scope.rerun = false;
     await load(scope);
+  }
+  // The details are in: label the videos found (the guard in `label` checks that nothing else waits).
+  if (end.ok) await label(scope, false);
+}
+
+/**
+ * Labels the videos that wait, in passes (`runLabelling`), when nothing else is happening: no enrichment loop, no
+ * videos still waiting for details, no labelling loop already. `manual` (the person pressed "Try again") starts it
+ * even after it failed or paused this session; otherwise those stop it from starting again of itself.
+ */
+async function label(scope: Scope, manual: boolean): Promise<void> {
+  if (scope.cancelled || scope.labelling || scope.looping || scope.model.awaiting > 0) return;
+  if (!manual && scope.model.labelling.kind !== "idle") return;
+  const start = scope.base;
+  if (!start || !hasVideosToLabel(start.videos)) return;
+  scope.labelling = true;
+  scope.enrichWaiting = false;
+  change(scope, { labelling: { kind: "running", ...labellingProgress(start.videos) } });
+  const clock = scope.clock();
+  const end = await runLabelling(scope.ctx, {
+    shouldStop: () => scope.cancelled,
+    shouldYield: () => scope.enrichWaiting,
+    sleep: clock?.sleep,
+    now: clock?.now,
+    onPass: (videos) => {
+      scope.version++;
+      const base = scope.base && applyEnriched(scope.base, videos);
+      show(scope, base, { labelling: { kind: "running", ...labellingProgress(base?.videos ?? []) } });
+      keepCopy(scope);
+    },
+  });
+  scope.labelling = false;
+  if (scope.cancelled) return;
+  if (end.kind === "failed" && end.error.code === "unauthenticated") return dropSession(scope);
+  change(scope, { labelling: labellingStateAfter(end) });
+  // Details were asked for while it ran: they go first, and labelling follows them.
+  if (scope.enrichWaiting) {
+    scope.enrichWaiting = false;
+    await enrich(scope);
+  }
+}
+
+function labellingStateAfter(end: Awaited<ReturnType<typeof runLabelling>>): LabellingState {
+  switch (end.kind) {
+    case "paused":
+      return { kind: "paused" };
+    case "daily-limit":
+      return { kind: "daily-limit" };
+    case "failed":
+      return { kind: "failed", message: end.error.message };
+    default:
+      return IDLE;
   }
 }
 
@@ -212,6 +301,8 @@ async function importList(scope: Scope | null, value: unknown, via: ImportVia): 
     return { ok: false, kind: "not-sent", reasons: [error.message] };
   }
   const { library, first, summary, awaitingEnrichment } = result.value;
+  // A new list is a fresh start for labelling: an earlier pause or failure does not hold it back.
+  if (!scope.labelling && scope.model.labelling.kind !== "idle") change(scope, { labelling: IDLE });
   adopt(scope, library, awaitingEnrichment, true);
   return { ok: true, library, first, summary };
 }
@@ -265,14 +356,16 @@ async function markVideo(scope: Scope | null, id: string, patch: VideoPatch): Pr
   return { ok: true, video: result.value };
 }
 
-export function useSyncedLibrary({ store, baseUrl, session, fetchFn, onUnauthenticated }: UseSyncedLibraryArgs): SyncedLibrary {
+export function useSyncedLibrary({ store, baseUrl, session, fetchFn, clock, onUnauthenticated }: UseSyncedLibraryArgs): SyncedLibrary {
   const email = session?.email ?? null;
   const token = session?.token ?? null;
   const [model, setModel] = useState(() => initialModel(store, email));
   const scopeRef = useRef<Scope | null>(null);
   const fetchRef = useRef(fetchFn);
   const unauthRef = useRef(onUnauthenticated);
+  const clockRef = useRef(clock);
   fetchRef.current = fetchFn;
+  clockRef.current = clock;
   unauthRef.current = onUnauthenticated;
 
   // Another account (or none) than the model was made for: start from that account's copy before anything is drawn.
@@ -303,6 +396,9 @@ export function useSyncedLibrary({ store, baseUrl, session, fetchFn, onUnauthent
       loading: 0,
       looping: false,
       rerun: false,
+      labelling: false,
+      enrichWaiting: false,
+      clock: () => clockRef.current,
     };
     scope.base = scope.model.library;
     scopeRef.current = scope;
@@ -350,6 +446,10 @@ export function useSyncedLibrary({ store, baseUrl, session, fetchFn, onUnauthent
     const scope = scopeRef.current;
     if (scope && !scope.looping) void enrich(scope);
   }, []);
+  const retryLabelling = useCallback(() => {
+    const scope = scopeRef.current;
+    if (scope) void label(scope, true);
+  }, []);
 
   return {
     library: shown.library,
@@ -358,6 +458,8 @@ export function useSyncedLibrary({ store, baseUrl, session, fetchFn, onUnauthent
     awaitingEnrichment: shown.awaiting,
     enrichment: shown.enrichment,
     retryEnrichment,
+    labelling: shown.labelling,
+    retryLabelling,
     receive,
     receiveText,
     fetchLog,
