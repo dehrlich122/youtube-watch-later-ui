@@ -160,7 +160,7 @@ async function removeRow(page: Page, id: string): Promise<void> {
 }
 
 /**
- * Gives one row another video id, in every link of the row (what the bookmarklet reads), as if the list held that
+ * Gives one row another video id, in its links and its data (what the bookmarklet reads), as if the list held that
  * video instead. The stand-in answers differently for some ids (`standin.mjs`), and a rename keeps that to this test.
  */
 async function renameRow(page: Page, id: string, to: string): Promise<void> {
@@ -168,6 +168,9 @@ async function renameRow(page: Page, id: string, to: string): Promise<void> {
     ([from, next]) => {
       for (const link of document.querySelectorAll(`a[href*="v=${from}&"]`)) {
         link.setAttribute("href", (link.getAttribute("href") ?? "").replace(`v=${from}&`, `v=${next}&`));
+        // The bookmarklet reads the id from the row's own data first, and the links only when that has none.
+        const data = (link.closest("ytd-playlist-video-renderer") as (Element & { data?: { videoId?: string } }) | null)?.data;
+        if (data !== undefined) data.videoId = next;
       }
     },
     [id, to],

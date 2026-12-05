@@ -26,7 +26,7 @@ const YOUTUBE_KEY = "e2e-not-a-secret-youtube-key";
 const KEY_ID = "e2e-key";
 const UNKNOWN_PREFIX = "fxtGONE";
 const SLOW_PREFIX = "fxtSLOW";
-const SLOW_MS = 1500;
+const SLOW_MS = 3000;
 
 const port = Number(process.argv[2]);
 if (!port) {
