@@ -23,6 +23,7 @@ npm run dev:worker          # wrangler dev (reads worker/.dev.vars)
 npm run check               # typecheck + lint + dead code + duplication + tests + build; run before saying a task is done and before every commit
 npx vitest run worker/src/duration.test.ts -t "parses day-long"   # one test file / one test by name
 npm run typecheck           # the fast half, while iterating (also: lint, dead, dup, test, build)
+npm run deploy:worker       # publishes the Worker to Cloudflare (by hand, when a milestone is ready for QA); add `--dry-run` to see what it would upload
 npm run e2e                 # Playwright (Chromium) on the built site; run `npm run build` first. Part of `check`.
 ```
 
