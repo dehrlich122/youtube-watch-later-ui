@@ -7,6 +7,7 @@ import type { AccountContext, Deps } from "./deps";
 import { handleEnrich } from "./enrich";
 import type { Env } from "./env";
 import { KvFake } from "./kvFake";
+import { scriptedLabeller } from "./labellerFake";
 import type { AccountStore } from "./store";
 import { openKvStore } from "./storeKv";
 import { createMemoryStores, openMemoryStore } from "./storeMemory";
@@ -33,6 +34,7 @@ function depsOver(openStore: Deps["openStore"], youtube: YouTubeClient): Deps {
     openStore,
     youtube,
     fetcher: () => Promise.reject(new Error("no network in tests")),
+    labeller: scriptedLabeller({}),
   };
 }
 
@@ -90,6 +92,8 @@ describe("a pass", () => {
     expect(status).toBe(200);
     expect(body.handled).toBe(3);
     expect(body.remaining).toBe(0);
+    // aaa and ccc were found and now wait for labels; bbb is not-found and never will.
+    expect(body.awaitingClassification).toBe(2);
     expect(body.videos).toEqual([
       storedVideo("aaa", { enrichment: "found", uploadedAt: "2020-02-03T04:05:06.000Z", viewCount: 77, lengthSeconds: 600 }),
       storedVideo("bbb", { enrichment: "not-found", unavailable: true }),
@@ -99,6 +103,20 @@ describe("a pass", () => {
     // What the app would read next is what the pass answered.
     expect((await store.loadList())?.videos).toEqual(body.videos);
     expect(await awaiting(store)).toBe(0);
+  });
+
+  it("counts every video waiting for labels in the list, not only the ones this pass found", async () => {
+    const world = memoryWorld({ details: { eee: sampleDetails() } });
+    const store = await world.store();
+    await seed(store, [
+      storedVideo("aaa", { enrichment: "found" }),
+      storedVideo("bbb", { enrichment: "found", classification: "done" }),
+      storedVideo("ccc", { enrichment: "found", classification: "failed" }),
+      storedVideo("ddd", { enrichment: "not-found", unavailable: true }),
+      storedVideo("eee"),
+    ]);
+    const { body } = await run(world.deps);
+    expect(body).toMatchObject({ handled: 1, remaining: 0, awaitingClassification: 2 });
   });
 
   it("saves the details it found, with descriptions, and none for a not-found video", async () => {
@@ -214,7 +232,7 @@ describe("a pass", () => {
     const store = await openMemoryStore(stores, ALICE);
     await seed(store, [storedVideo("aaa")]);
     const { body } = await run(depsOver((email) => openMemoryStore(stores, email), none));
-    expect(body).toEqual({ handled: 0, remaining: 1, videos: [] });
+    expect(body).toEqual({ handled: 0, remaining: 1, videos: [], awaitingClassification: 0 });
     expect((await store.loadList())?.videos[0].enrichment).toBeUndefined();
   });
 });
@@ -227,7 +245,7 @@ describe("a pass with nothing to do", () => {
     world.kv.resetCounts();
     const { status, body } = await run(world.deps);
     expect(status).toBe(200);
-    expect(body).toEqual({ handled: 0, remaining: 0, videos: [] });
+    expect(body).toEqual({ handled: 0, remaining: 0, videos: [], awaitingClassification: 1 });
     expect(world.youtube.calls).toEqual([]);
     expect(world.kv.writes).toBe(0);
     expect(world.kv.putLog).toEqual([]);
@@ -237,7 +255,7 @@ describe("a pass with nothing to do", () => {
     const world = kvWorld();
     const { status, body } = await run(world.deps);
     expect(status).toBe(200);
-    expect(body).toEqual({ handled: 0, remaining: 0, videos: [] });
+    expect(body).toEqual({ handled: 0, remaining: 0, videos: [], awaitingClassification: 0 });
     expect(world.youtube.calls).toEqual([]);
     expect(world.kv.writes).toBe(0);
   });
@@ -245,7 +263,12 @@ describe("a pass with nothing to do", () => {
   it("answers 0 and 0 for an empty list", async () => {
     const world = memoryWorld();
     await seed(await world.store(), []);
-    expect((await run(world.deps)).body).toEqual({ handled: 0, remaining: 0, videos: [] });
+    expect((await run(world.deps)).body).toEqual({
+      handled: 0,
+      remaining: 0,
+      videos: [],
+      awaitingClassification: 0,
+    });
     expect(world.youtube.calls).toEqual([]);
   });
 });
@@ -343,7 +366,8 @@ describe("a long list", () => {
     expect(await awaiting(store)).toBe(0);
 
     // A fourth pass finds nothing to do.
-    expect((await run(world.deps)).body).toEqual({ handled: 0, remaining: 0, videos: [] });
+    // 172 of the 1,200 (every seventh) are not-found; the other 1,028 now wait for labels.
+    expect((await run(world.deps)).body).toEqual({ handled: 0, remaining: 0, videos: [], awaitingClassification: 1028 });
     expect(world.youtube.calls).toHaveLength(3);
 
     const stored = (await store.loadList())?.videos ?? [];

@@ -1,7 +1,9 @@
-// What every handler is given: the Worker's configuration and its three outside dependencies (storage, YouTube, and
-// `fetch` for Google's keys), so a test can swap each for a stand-in. `liveDeps` builds the real ones; tests build
-// their own with `openMemoryStore`, `scriptedYouTube` and a fetch that never leaves the machine.
+// What every handler is given: the Worker's configuration and its four outside dependencies (storage, YouTube, the
+// labeller, and `fetch` for Google's keys), so a test can swap each for a stand-in. `liveDeps` builds the real ones;
+// tests build their own with `openMemoryStore`, `scriptedYouTube`, `scriptedLabeller` and a fetch that never leaves
+// the machine.
 import type { Env } from "./env";
+import { type Labeller, PLACEHOLDER_LABELLER } from "./labeller";
 import type { AccountStore } from "./store";
 import { openKvStore } from "./storeKv";
 import { createYouTubeClient, type YouTubeClient } from "./youtube";
@@ -13,6 +15,8 @@ export interface Deps {
   /** Opens the store of the account with this email (`store.ts`). */
   openStore: (email: string) => Promise<AccountStore>;
   youtube: YouTubeClient;
+  /** Labels videos for `POST /classify` (`labeller.ts`). */
+  labeller: Labeller;
   /** `fetch` for Google's key set (`auth.ts`). */
   fetcher: typeof fetch;
 }
@@ -40,6 +44,8 @@ export function liveDeps(env: Env): Deps {
     now: () => new Date(),
     openStore: (email) => openKvStore(env.STORE, email),
     youtube: createYouTubeClient({ apiBase: env.YOUTUBE_API_BASE, apiKey: env.YOUTUBE_API_KEY }, fetch),
+    // Until the real client exists (M4), a labeller that is always busy: no video is ever marked "failed" without one.
+    labeller: PLACEHOLDER_LABELLER,
     fetcher: fetch,
   };
 }

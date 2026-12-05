@@ -26,6 +26,12 @@ export interface KvBinding {
 /** How long to wait before the one retry of a write KV refused for the same-key rate (1 write per second). */
 const RETRY_AFTER_MS = 1100;
 
+/**
+ * The shape of the list text this code writes: 2 since M4 added `awaitingClassification`. A list stored without the
+ * marker (before M4) lacks that field, so `libraryResponseText` re-serialises it instead of answering it as it is.
+ */
+const LIST_SHAPE = 2;
+
 interface MarksValue {
   rev: number;
   marks: Record<string, [watched: boolean, hidden: boolean]>;
@@ -79,11 +85,12 @@ export async function openKvStore(kv: KvBinding, email: string, retryAfterMs = R
   return {
     async libraryResponseText() {
       const [stored, marks] = await Promise.all([
-        kv.getWithMetadata<{ marksRev: number }>(key("list"), "text"),
+        kv.getWithMetadata<{ marksRev: number; shape?: number }>(key("list"), "text"),
         readMarks(),
       ]);
       if (stored.value === null) return JSON.stringify(libraryResponseOf(null));
-      if (stored.metadata?.marksRev === marks.rev) return stored.value;
+      // The stored text is the answer only when its marks are current and it has today's shape (no parsing then).
+      if (stored.metadata?.marksRev === marks.rev && stored.metadata.shape === LIST_SHAPE) return stored.value;
       const list = listOf(JSON.parse(stored.value) as LibraryResponse);
       return JSON.stringify(libraryResponseOf(list && applyMarks(list, marksMap(marks))));
     },
@@ -96,7 +103,7 @@ export async function openKvStore(kv: KvBinding, email: string, retryAfterMs = R
 
     async saveList(list) {
       const rev = (marksRead ?? (await readMarks())).rev;
-      await write("list", JSON.stringify(libraryResponseOf(list)), { marksRev: rev });
+      await write("list", JSON.stringify(libraryResponseOf(list)), { marksRev: rev, shape: LIST_SHAPE });
     },
 
     async loadArchive() {

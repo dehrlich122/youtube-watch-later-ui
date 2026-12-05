@@ -24,8 +24,9 @@
 // lower-cased (`accountKey`), so an email never appears in a key name, and one account's keys can never be built
 // from another's email. Values are JSON text.
 // - `<account>:list`: the `LibraryResponse` body exactly as `GET /library` sends it (videos with marks applied,
-//   `updatedAt`, `lastImportedAt`, `awaitingEnrichment`; never the archive). KV metadata `{ marksRev }`: the `rev` of
-//   the marks value it was written with.
+//   `updatedAt`, `lastImportedAt`, `awaitingEnrichment`, `awaitingClassification`; never the archive). KV metadata
+//   `{ marksRev, shape }`: the `rev` of the marks value it was written with, and the version of the text's shape
+//   (2 since M4 added `awaitingClassification`; a list stored before has no `shape`).
 // - `<account>:marks`: `{ rev, marks: { [videoId]: [watched, hidden] } }`, every video ever marked (archived ones too).
 //   The source of truth for watched and hidden: applied over the list on every read.
 // - `<account>:archive`: `Video[]`, the library's archive; read and written only by `POST /import`.
@@ -39,7 +40,8 @@
 // KV calls per route (reads + writes; each counts against the 50 subrequests and the daily limits):
 // - `GET /health`, `POST /auth`: none.
 // - `GET /library`: 2 reads (list, marks), no write. Answers the stored text without parsing it when its
-//   `marksRev` matches the marks' `rev`; otherwise parses, applies the marks and serialises (about 4 ms at 5,000).
+//   `marksRev` matches the marks' `rev` and its `shape` is the current one; otherwise (new marks, or a list stored
+//   before M4) parses, applies the marks and serialises (about 4 ms at 5,000).
 // - `POST /import`: 4 reads (list, marks, archive, log), plus 1 (details) when the merged list has a video without a
 //   length that YouTube found, to put YouTube's length back; 3 writes (archive, log, list).
 // - `POST /enrich`: 3 reads (list, marks, details), 3 writes (desc chunk, details, list); none when nothing waits.
@@ -87,13 +89,15 @@ export interface Mark {
 export interface AccountStore {
   /**
    * The `GET /library` body, as JSON text: the stored list with the current marks applied and its
-   * `awaitingEnrichment`, or `{"awaitingEnrichment":0}` when the account has never imported.
+   * `awaitingEnrichment` and `awaitingClassification`, or `{"awaitingEnrichment":0,"awaitingClassification":0}` when
+   * the account has never imported.
    */
   libraryResponseText(): Promise<string>;
   /** The list with the current marks applied to its videos, or null when the account has never imported. */
   loadList(): Promise<StoredList | null>;
   /**
-   * Stores `list` as the account's list and works out its `awaitingEnrichment` (videos without `enrichment`). The
+   * Stores `list` as the account's list and works out its `awaitingEnrichment` (videos without `enrichment`) and
+   * `awaitingClassification` (`isAwaitingClassification`). The
    * videos' `watched` and `hidden` are stored as given; reads apply the marks over them anyway.
    */
   saveList(list: StoredList): Promise<void>;

@@ -54,7 +54,7 @@ describe.each([
   it("answers an account that has stored nothing with empty values", async () => {
     const store = await makeBacking().open(ALICE);
     expect(await store.loadList()).toBeNull();
-    expect(await store.libraryResponseText()).toBe('{"awaitingEnrichment":0}');
+    expect(await store.libraryResponseText()).toBe('{"awaitingEnrichment":0,"awaitingClassification":0}');
     expect(await store.loadArchive()).toEqual([]);
     expect(await store.loadLog()).toEqual(emptyImportLog());
     expect(await store.loadDetails(["aaa"])).toEqual(new Map());
@@ -69,7 +69,23 @@ describe.each([
     expect(JSON.parse(await store.libraryResponseText())).toEqual({
       library: { videos: THREE, updatedAt: T0, lastImportedAt: T0 },
       awaitingEnrichment: 2,
+      awaitingClassification: 1,
     });
+  });
+
+  it("counts the videos waiting for labels: found and not yet labelled", async () => {
+    const store = await makeBacking().open(ALICE);
+    await store.saveList(
+      listOf([
+        storedVideo("aaa", { enrichment: "found" }),
+        storedVideo("bbb", { enrichment: "found", classification: "done" }),
+        storedVideo("ccc", { enrichment: "found", classification: "failed" }),
+        storedVideo("ddd", { enrichment: "not-found" }),
+        storedVideo("eee"),
+      ]),
+    );
+    const body = JSON.parse(await store.libraryResponseText());
+    expect([body.awaitingEnrichment, body.awaitingClassification]).toEqual([1, 1]);
   });
 
   it("keeps a list without lastImportedAt without one", async () => {
@@ -215,7 +231,7 @@ describe.each([
     await alice.saveDetails(new Map([["aaa", detailsOf()]]));
 
     expect(await bob.loadList()).toBeNull();
-    expect(await bob.libraryResponseText()).toBe('{"awaitingEnrichment":0}');
+    expect(await bob.libraryResponseText()).toBe('{"awaitingEnrichment":0,"awaitingClassification":0}');
     expect(await bob.loadArchive()).toEqual([]);
     expect(await bob.loadLog()).toEqual(emptyImportLog());
     expect(await bob.loadDetails(["aaa"])).toEqual(new Map());
@@ -308,6 +324,26 @@ describe("the KV-backed store alone", () => {
       kv.resetCounts();
       await store.libraryResponseText();
       expect([kv.reads, kv.writes]).toEqual([2, 0]);
+    });
+
+    it("GET /library answers stored text as it is when its marks and shape match, and re-serialises it otherwise", async () => {
+      const { kv } = await seeded();
+      const listKey = `${await accountKey(ALICE)}:list`;
+      const current = await kv.getWithMetadata<{ marksRev: number; shape: number }>(listKey, "text");
+      const body = JSON.parse(current.value as string);
+      // The same body with whitespace added: only text that was not parsed can come back with it.
+      const spaced = JSON.stringify(body, null, 1);
+      await kv.put(listKey, spaced, { metadata: current.metadata });
+      expect(await (await openKvStore(kv, ALICE, 0)).libraryResponseText()).toBe(spaced);
+
+      // The same text stored before M4 (no shape, and no awaitingClassification): parsed and written out afresh.
+      const { awaitingClassification: _dropped, ...before } = body;
+      const old = JSON.stringify(before);
+      await kv.put(listKey, old, { metadata: { marksRev: 0 } });
+      const text = await (await openKvStore(kv, ALICE, 0)).libraryResponseText();
+      expect(text).not.toBe(old);
+      expect(JSON.parse(text)).toEqual(body);
+      expect(text).toBe(JSON.stringify(libraryResponseOf(listOf(THREE))));
     });
 
     it("POST /import: 4 reads (list, marks, archive, log) and 3 writes; 1 more read when it puts lengths back", async () => {
