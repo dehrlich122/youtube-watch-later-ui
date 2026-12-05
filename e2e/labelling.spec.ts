@@ -202,3 +202,89 @@ test("importing again with one new video asks once, and only that video gets a l
   // The others keep the labels they had.
   expect(videos.filter((video) => video.id !== NEW)).toEqual(labelled);
 });
+
+test("a video the model left out is listed under No genre yet, the rest are labelled, and a reload does not send it again", async ({ page, context }) => {
+  const [skipped, rest] = [FIXTURE_VIDEOS[4], FIXTURE_VIDEOS.filter((_, index) => index !== 4)];
+  const SKIP = "fxtSKIP0001";
+  const classify = watchClassify(context);
+  const app = await importedList(page, { rename: [skipped.id, SKIP] });
+  await waitForLabelled(app);
+  await expect(cards(app)).toHaveCount(IDS.length);
+
+  const videos = await copiedVideos(app);
+  expect(videos.find((video) => video.id === SKIP)?.classification).toBe("failed");
+  for (const video of videos.filter((candidate) => candidate.id !== SKIP)) expect(video.classification, video.id).toBe("done");
+
+  const groups = await groupsOnPage(app);
+  expect(groups.find((group) => group.label === NO_GENRE)).toMatchObject({ count: 1, ids: [SKIP] });
+  expect(groups.at(-1)?.label, "the group of unlabelled videos comes last").toBe(NO_GENRE);
+  expect(groups.map((group) => group.count).reduce((sum, count) => sum + count, 0)).toBe(IDS.length);
+  for (const video of rest) {
+    const group = groups.find((candidate) => candidate.ids.includes(video.id));
+    expect(group?.label, video.id).toBe(videos.find((candidate) => candidate.id === video.id)?.genre);
+  }
+
+  // A video that came back "failed" is not sent again: opening the app makes no pass.
+  const before = classify.count();
+  await app.reload();
+  await expect(cards(app)).toHaveCount(IDS.length);
+  await settle(app);
+  expect(classify.count() - before, "POST /classify requests after the reload").toBe(0);
+  await expect(labellingLine(app)).toHaveText("");
+});
+
+test("when the day's limit is used up the app says so without an error or a button, the list still works, and a reload tries once more", async ({
+  page,
+  context,
+}) => {
+  const DAILY = "Today's labelling limit is used up. Labelling carries on tomorrow.";
+  const classify = watchClassify(context);
+  const app = await importedList(page, { rename: [FIXTURE_VIDEOS[4].id, "fxtDAILY001"] });
+  const line = labellingLine(app);
+  await expect(line).toHaveText(DAILY);
+  await expect(line.getByRole("button")).toHaveCount(0);
+  // Not an error: no alert, and nothing in the line carries a class that says error, alert or notice.
+  await expect(line.locator('[role="alert"], [class*="error"], [class*="alert"], [class*="notice"]')).toHaveCount(0);
+  expect(await line.getAttribute("role")).toBeNull();
+  expect(classify.count(), "one pass, then the app stops").toBe(1);
+
+  // Nothing was labelled, so no card has a genre and the genre controls are not offered yet.
+  for (const video of await copiedVideos(app)) {
+    expect(video.genre, video.id).toBeUndefined();
+    expect(video.classification, video.id).toBeUndefined();
+  }
+  await expect(app.getByText("Genres and formats appear here once your videos are labelled.")).toBeVisible();
+  await expect(app.getByRole("group", { name: "Genre" })).toHaveCount(0);
+
+  // The rest of the list is usable: the length chips narrow the cards (under five minutes: 4:05, 3:08, 0:59 and 0:03).
+  await expect(cards(app)).toHaveCount(IDS.length);
+  await app.getByRole("button", { name: /^<5/ }).click();
+  await expect(cards(app)).toHaveCount(4);
+  await app.getByRole("button", { name: "Any", exact: true }).click();
+  await expect(cards(app)).toHaveCount(IDS.length);
+
+  // Opening the app again tries once more, and hears the same.
+  await app.reload();
+  await expect(labellingLine(app)).toHaveText(DAILY);
+  expect(classify.count(), "POST /classify requests in all: the import's and the reload's").toBe(2);
+});
+
+// The busy answer is followed after the delay it gives, but the app starts passes at least CLASSIFY_PASS_GAP_SECONDS
+// (5) apart, so the retries take about 10 seconds of real time: this one test is allowed a minute.
+test("when the labelling service stays busy the app pauses after its retries and offers Try again", async ({ page, context }) => {
+  test.setTimeout(60_000);
+  const classify = watchClassify(context);
+  const app = await importedList(page, { rename: [FIXTURE_VIDEOS[4].id, "fxtBUSY0001"] });
+  const line = labellingLine(app);
+  await expect(line).toHaveText(
+    "Labelling is paused because the labelling service is busy. It carries on the next time you open the app. Try again",
+    { timeout: 40_000 },
+  );
+  await expect(line.getByRole("button", { name: "Try again" })).toBeVisible();
+
+  // The contract (shared/src/api.ts): the app follows at most CLASSIFY_RETRIES `retry` answers in a row, the first
+  // one included (labelling.ts counts it, so three busy answers end the run), then stops. A fourth request would break that.
+  expect(classify.count(), "POST /classify requests").toBe(CLASSIFY_RETRIES);
+  // Nothing was labelled, and nothing is marked failed: the videos wait for the next opening.
+  for (const video of await copiedVideos(app)) expect(video.classification, video.id).toBeUndefined();
+});
