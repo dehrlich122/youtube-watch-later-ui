@@ -7,13 +7,13 @@ import { ImportStatusView } from "./ImportStatusView";
 import { ImportStored } from "./ImportStored";
 import { OldData } from "./OldData";
 import { PageLink } from "./PageLink";
-import { EnrichmentLine } from "./SyncLines";
+import { EnrichmentLine, LabellingLine } from "./SyncLines";
 
 interface ImportPageProps {
   /** The `javascript:` text of the bookmarklet for this build; empty when the build has none. */
   bookmarkletLink: string;
   /** The signed-in person's list as the Worker has it (or nothing, signed out). */
-  sync: Pick<SyncedLibrary, "library" | "load" | "enrichment" | "retryEnrichment" | "fetchLog">;
+  sync: Pick<SyncedLibrary, "library" | "load" | "enrichment" | "retryEnrichment" | "labelling" | "retryLabelling" | "fetchLog">;
   /** How the import stands; the app listens for the list, so this page only shows it. */
   status: ImportStatus;
   /** Imports the paste box's text. */
@@ -61,6 +61,7 @@ export function ImportPage({ bookmarkletLink, sync, status, onPaste, onGo, store
 
       <ImportStatusView status={status} onGo={onGo} />
       <EnrichmentLine enrichment={sync.enrichment} onRetry={sync.retryEnrichment} />
+      <LabellingLine labelling={sync.labelling} onRetry={sync.retryLabelling} />
 
       <section className="import__section" aria-labelledby="import-paste">
         <h2 id="import-paste">If the bookmark said it copied the list</h2>

@@ -7,7 +7,7 @@ import { ImportPage } from "./components/ImportPage";
 import { MarkLine, useMarking } from "./components/MarkLine";
 import { MinutesPicker } from "./components/MinutesPicker";
 import { SearchBox } from "./components/SearchBox";
-import { EnrichmentLine, UnreachableNotice } from "./components/SyncLines";
+import { EnrichmentLine, LabellingLine, UnreachableNotice } from "./components/SyncLines";
 import { VideoGrid } from "./components/VideoGrid";
 import { sampleLibrary } from "./data/sample";
 import {
@@ -111,7 +111,7 @@ function isAccepted(status: ImportStatus): boolean {
   return status.kind === "done" && status.outcome.ok;
 }
 
-type SyncProps = Pick<SyncedLibrary, "refresh" | "refreshing" | "enrichment" | "retryEnrichment" | "mark">;
+type SyncProps = Pick<SyncedLibrary, "refresh" | "refreshing" | "enrichment" | "retryEnrichment" | "labelling" | "retryLabelling" | "mark">;
 
 interface ListPageProps {
   videos: Video[];
@@ -189,6 +189,7 @@ function ListPage({ videos, imported, markOwner, unreachable, sync, onGo, accoun
       <Header count={count} totalSeconds={totalSeconds} sample={!imported} onGo={onGo} account={account} />
       {unreachable === undefined ? null : <UnreachableNotice message={unreachable} busy={sync.refreshing} onRetry={() => void sync.refresh()} />}
       <EnrichmentLine enrichment={sync.enrichment} onRetry={sync.retryEnrichment} />
+      <LabellingLine labelling={sync.labelling} onRetry={sync.retryLabelling} />
       <MarkLine marking={marking} />
       <SearchBox value={state.search} inputRef={searchRef} onChange={(search) => change({ search })} />
       <FilterPanel state={state} counts={counts} videos={videos} present={present} onChange={change} />
