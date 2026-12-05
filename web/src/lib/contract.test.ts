@@ -65,7 +65,7 @@ describe("M2-0 contract", () => {
     expect(library.channelKey(bare)).toBe(library.MISSING_KEY);
     expect(library.channelKey({ ...bare, channelName: "Kettle Club" })).toBe("name:Kettle Club");
     expect(library.channelKey({ ...bare, channelName: "Kettle Club", channelId: "UCx" })).toBe("UCx");
-    expect(library.filterVideos([bare, { ...bare, id: "bbbbbbbbbb2", unavailable: true }], { genres: [], lengths: [], formats: [], channelIds: [], search: "", hideWatched: false })).toEqual([bare]);
+    expect(library.filterVideos([bare, { ...bare, id: "bbbbbbbbbb2", unavailable: true }], { genres: [], lengths: [], formats: [], channelIds: [], search: "", showWatched: false, showHidden: false })).toEqual([bare]);
   });
 });
 

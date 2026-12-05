@@ -39,7 +39,7 @@ function video(over: Partial<Video> & { id: string }): Video {
   };
 }
 
-const NO_FILTERS: Filters = { genres: [], lengths: [], formats: [], channelIds: [], search: "", hideWatched: false };
+const NO_FILTERS: Filters = { genres: [], lengths: [], formats: [], channelIds: [], search: "", showWatched: false, showHidden: false };
 const ids = (videos: Video[]) => videos.map((v) => v.id);
 const all = sampleLibrary.videos;
 
@@ -87,16 +87,29 @@ describe("filterVideos", () => {
     expect(ids(filterVideos(list, { ...NO_FILTERS, genres: ["History"], channelIds: ["c1"] }))).toEqual(["a"]);
   });
 
-  it("always leaves out hidden videos", () => {
+  it("leaves out hidden videos unless showHidden is set", () => {
     const hidden = video({ id: "h", hidden: true });
     expect(filterVideos([hidden], NO_FILTERS)).toEqual([]);
     expect(filterVideos([a, hidden], { ...NO_FILTERS, genres: ["Technology"] })).toEqual([]);
+    expect(ids(filterVideos([a, hidden], { ...NO_FILTERS, showHidden: true }))).toEqual(["a", "h"]);
   });
 
-  it("leaves out watched videos only when hideWatched is set", () => {
+  it("leaves out watched videos unless showWatched is set, and adds them rather than showing only them", () => {
     const seen = video({ id: "w", watched: true });
-    expect(ids(filterVideos([a, seen], NO_FILTERS))).toEqual(["a", "w"]);
-    expect(ids(filterVideos([a, seen], { ...NO_FILTERS, hideWatched: true }))).toEqual(["a"]);
+    expect(ids(filterVideos([a, seen], NO_FILTERS))).toEqual(["a"]);
+    expect(ids(filterVideos([a, seen], { ...NO_FILTERS, showWatched: true }))).toEqual(["a", "w"]);
+  });
+
+  it("needs both choices for a video that is watched and hidden", () => {
+    const both = video({ id: "b", watched: true, hidden: true });
+    expect(filterVideos([both], { ...NO_FILTERS, showWatched: true })).toEqual([]);
+    expect(filterVideos([both], { ...NO_FILTERS, showHidden: true })).toEqual([]);
+    expect(ids(filterVideos([both], { ...NO_FILTERS, showWatched: true, showHidden: true }))).toEqual(["b"]);
+  });
+
+  it("always leaves out unavailable videos, whatever is shown", () => {
+    const gone = video({ id: "u", unavailable: true });
+    expect(filterVideos([gone], { ...NO_FILTERS, showWatched: true, showHidden: true })).toEqual([]);
   });
 
   it("searches ignoring case, in the title or the channel name", () => {
@@ -385,10 +398,10 @@ describe("chipCounts", () => {
     const seen = video({ id: "w", genre: "History", watched: true, channelId: "c1", title: "needle" });
     const withSeen = [...list, seen];
     expect(chipCounts(withSeen, { ...NO_FILTERS, channelIds: ["c2"] }).genres.History).toBe(0);
-    expect(chipCounts(withSeen, { ...NO_FILTERS, search: "needle" }).genres.History).toBe(1);
+    expect(chipCounts(withSeen, { ...NO_FILTERS, search: "needle", showWatched: true }).genres.History).toBe(1);
     expect(chipCounts(withSeen, { ...NO_FILTERS, search: "needle" }).formats.Vlog).toBe(0);
-    expect(chipCounts(withSeen, { ...NO_FILTERS, hideWatched: true }).genres.History).toBe(2);
-    expect(chipCounts(withSeen, NO_FILTERS).genres.History).toBe(3);
+    expect(chipCounts(withSeen, NO_FILTERS).genres.History).toBe(2);
+    expect(chipCounts(withSeen, { ...NO_FILTERS, showWatched: true }).genres.History).toBe(3);
   });
 
   it("applies the channel, search and watched filters in the length row", () => {
@@ -399,11 +412,16 @@ describe("chipCounts", () => {
       video({ id: "r", ...base, watched: true }),
       video({ id: "s", ...base, title: "other" }),
     ];
-    const filters = { ...NO_FILTERS, channelIds: ["c1"], search: "needle", hideWatched: true };
+    const filters = { ...NO_FILTERS, channelIds: ["c1"], search: "needle" };
     expect(chipCounts(rows, filters).lengths["under-5"]).toBe(1);
   });
 
-  it("never counts hidden videos", () => {
+  it("counts hidden videos only when showHidden is set", () => {
+    const hidden = video({ id: "h", genre: "History", hidden: true });
+    expect(chipCounts([...list, hidden], { ...NO_FILTERS, showHidden: true }).genres.History).toBe(3);
+  });
+
+  it("does not count hidden videos by default", () => {
     const hidden = video({ id: "h", genre: "History", hidden: true });
     const counts = chipCounts([...list, hidden], NO_FILTERS);
     expect(counts.genres.History).toBe(2);
