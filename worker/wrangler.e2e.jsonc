@@ -1,0 +1,62 @@
+// The Worker as the end-to-end suite runs it: local only (`wrangler dev`, simulated KV on disk), never deployed.
+// `wrangler deploy` reads wrangler.jsonc, not this file, and wrangler.jsonc holds none of the values below.
+//
+// Start it with the working directory set to worker/ (M3-7 does this from the suite's own config):
+//   npx wrangler dev -c wrangler.e2e.jsonc --env-file wrangler.e2e.vars --persist-to .wrangler/e2e-state
+// The working directory matters: run from the repo root with `--env-file worker/wrangler.e2e.vars`, wrangler 4.169
+// loaded no secrets and said nothing (the bindings list lacked them); from worker/ it prints "Using secrets defined
+// in wrangler.e2e.vars". Check that line, or that the bindings list shows YOUTUBE_API_KEY, ALLOWED_EMAILS and
+// SESSION_SECRET. It listens on http://127.0.0.1:4319 (`dev` below; 4317 and 4318 are the suite's static servers, 9329 is its
+// inspector) and is ready when `GET http://127.0.0.1:4319/health` answers {"ok":true}. Stop it by killing the
+// process that listens on 4319 (Windows: `netstat -ano | findstr :4319`, then `taskkill /F /T /PID <pid>`).
+//
+// Why `--env-file worker/wrangler.e2e.vars` (settled by experiment, wrangler 4.169):
+// - A `.dev.vars` beside the config file overrides `vars` here and adds names to them, so the developer's real
+//   `worker/.dev.vars` (the one `npm run dev:worker` uses) would leak real secrets into a test run, or replace the
+//   test values below.
+// - `--var NAME:value` beats `.dev.vars` but only for the names it lists; every other name in a `.dev.vars` still
+//   gets in.
+// - `--env-file` makes wrangler ignore `.dev.vars` altogether ("Using secrets defined in <that file>"), and its values
+//   override `vars` here. So the test values live in `worker/wrangler.e2e.vars`, which is committed (every value in it
+//   is fake, and the file name avoids the `.env.*` and `.dev.vars*` patterns that .gitignore keeps out).
+//
+// The stand-ins M3-7 starts, both on one local server at 127.0.0.1:4320 (the Worker's calls to them go out over
+// loopback; `GOOGLE_KEYS_URL` serves the JWK set the suite's sign-in credential is signed with, `YOUTUBE_API_BASE`
+// answers `GET /videos`):
+//   GOOGLE_KEYS_URL  http://127.0.0.1:4320/oauth2/v3/certs
+//   YOUTUBE_API_BASE http://127.0.0.1:4320/youtube/v3
+// The values the suite needs to know:
+//   GOOGLE_CLIENT_ID  e2e-client-id.example.com       (the `aud` of the credentials the suite signs)
+//   ALLOWED_ORIGINS   http://127.0.0.1:4317           (the suite's site; any other origin is refused)
+//   ALLOWED_EMAILS    e2e-user@example.com            (wrangler.e2e.vars; the signed-in test account)
+//   SESSION_SECRET    e2e-not-a-secret-session-key    (wrangler.e2e.vars)
+//   YOUTUBE_API_KEY   e2e-not-a-secret-youtube-key    (wrangler.e2e.vars; the stand-in may check it arrives)
+//
+// Checked: a Worker under `wrangler dev` can `fetch` a node server on 127.0.0.1 (loopback), so the stand-in works.
+//
+// Resetting the simulated KV: it is kept on disk in worker/.wrangler/e2e-state (gitignored, apart from the state
+// `npm run dev:worker` keeps in worker/.wrangler/state). Stop the Worker, delete that folder, start it again: the
+// namespace is empty. The suite should do this before it starts the Worker, so every run begins empty.
+{
+  "name": "watch-later-api-e2e",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "dev": {
+    "ip": "127.0.0.1",
+    "port": 4319,
+    "inspector_port": 9329
+  },
+  "kv_namespaces": [
+    {
+      "binding": "STORE",
+      // Local only: the simulated namespace needs an id, and nothing exists behind this one.
+      "id": "00000000000000000000000000000000"
+    }
+  ],
+  "vars": {
+    "GOOGLE_CLIENT_ID": "e2e-client-id.example.com",
+    "ALLOWED_ORIGINS": "http://127.0.0.1:4317",
+    "GOOGLE_KEYS_URL": "http://127.0.0.1:4320/oauth2/v3/certs",
+    "YOUTUBE_API_BASE": "http://127.0.0.1:4320/youtube/v3"
+  }
+}
