@@ -306,21 +306,12 @@ function genreNamesSeen(app: Page): Promise<string[]> {
   return app.evaluate(() => [...((window as unknown as { __genreNamesSeen?: Set<string> }).__genreNamesSeen ?? [])]);
 }
 
-/** The `labelsVersion` of each video in the page's copy of the list (the specs' `CopiedVideo` does not carry it). */
-function copiedVersions(app: Page): Promise<Record<string, number | undefined>> {
-  return app.evaluate(() => {
-    const copy = JSON.parse(window.localStorage.getItem("wlo.copy") ?? "null");
-    const videos: { id: string; labelsVersion?: number }[] = copy?.library?.videos ?? [];
-    return Object.fromEntries(videos.map((video) => [video.id, video.labelsVersion]));
-  });
-}
-
 test("QA-006: a list labelled under the old genre list is labelled again when the site is opened, and then left alone", async ({ page, context, account }) => {
   await recordLabellingLine(context);
   const classify = watchClassify(context);
   const app = await importedList(page);
   await waitForLabelled(app);
-  expect(Object.values(await copiedVersions(app)), "labelled under the current list").toEqual(IDS.map(() => LABELS_VERSION));
+  expect((await copiedVideos(app)).map((video) => video.labelsVersion), "labelled under the current list").toEqual(IDS.map(() => LABELS_VERSION));
 
   // Put the account into the state the old version of the app left: every video labelled, but with no `labelsVersion`
   // and a genre that is not on the list any more. The Worker is running; it reads the new list on the next request.
@@ -341,7 +332,7 @@ test("QA-006: a list labelled under the old genre list is labelled again when th
   // the Worker's list, with the old state, having arrived. Then wait for the labels to be current again.
   await expect.poll(() => classify.count() - before, { message: "POST /classify requests after the reload", timeout: 30_000 }).toBeGreaterThan(0);
   await expect
-    .poll(async () => Object.values(await copiedVersions(app)).every((version) => version === LABELS_VERSION), { timeout: 30_000 })
+    .poll(async () => (await copiedVideos(app)).every((video) => video.labelsVersion === LABELS_VERSION), { timeout: 30_000 })
     .toBe(true);
   await expect(labellingLine(app)).toHaveText("");
 

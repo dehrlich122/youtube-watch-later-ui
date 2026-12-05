@@ -54,10 +54,10 @@ export type Energy = (typeof ENERGY_LEVELS)[number];
 
 /**
  * One video in the Watch Later backlog: a sample video, or a real one imported by the bookmarklet (M2) and later
- * classified by the Worker (M3). One record type for both; what an import cannot supply is optional.
+ * classified by the Worker (M4). One record type for both; what an import cannot supply is optional.
  *
  * An absent value is always an absent property, never `null` (as in `ExportPayload`). The fields marked
- * "absent until classified" are filled by the Worker in M3; an imported video has none of them yet.
+ * "absent until classified" are filled by the Worker in M4; an imported video has none of them yet.
  *
  * Dates are UTC timestamps in the form `Date.prototype.toISOString()` gives (`2024-03-05T14:12:00.000Z`), so
  * they compare correctly as plain strings.
@@ -103,7 +103,7 @@ export interface Video {
    * out or gave it a label off the lists, or when the labeller's answer was unusable twice in a row for the call it
    * was in (the labels stay absent and it is never sent again, so a pass always makes
    * progress, as "not-found" does for details). Absent means waiting, or never to be sent: only a video with
-   * `enrichment` "found", no `classification` and not `unavailable` waits (`isAwaitingClassification`); one YouTube
+   * `enrichment` "found", not classified under the current `LABELS_VERSION` and not `unavailable` waits (`isAwaitingClassification`); one YouTube
    * does not know, or that is unavailable, is never sent. A call that does not answer at all (the labeller busy, or a per-minute or daily limit reached) sets
    * neither value: the videos stay waiting for a later pass, because that is not a failure of the videos. A video is
    * labelled once per `LABELS_VERSION` (`labelsVersion`); like `enrichment`, the field survives every later import.

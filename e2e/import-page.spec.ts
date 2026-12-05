@@ -13,6 +13,7 @@ import {
   signIn,
   test as plainTest,
 } from "./helpers";
+import { waitForLabelled } from "./steps";
 
 const IMPORT_PAGE = `${SITE}/#import`;
 const GONE = FIXTURE_VIDEOS[1];
@@ -89,7 +90,7 @@ test("an imported list gets genre controls once labelling ends, and its length c
   await expect(cards(app)).toHaveCount(FIXTURE_VIDEOS.length);
 
   // The stand-in "model" labels the fixture in one pass; the genre controls appear with the labels.
-  await expect(app.getByText(/^Labelling/)).toHaveCount(0, { timeout: 30_000 });
+  await waitForLabelled(app);
   await expect(app.getByRole("group", { name: "Genre" })).toBeVisible();
   await expect(app.getByText(/appear here once your videos are labelled/)).toHaveCount(0);
 
@@ -138,7 +139,7 @@ test("a keyboard-focused imported card draws the focus ring on the card, not the
   const app = await importFromWatchLater(page);
   await seeList(app);
   // Labels arrive after import and regroup the list; let that settle so the focused card is not replaced mid-check.
-  await expect(app.getByText(/^Labelling/)).toHaveCount(0, { timeout: 30_000 });
+  await waitForLabelled(app);
   await expect(app.getByRole("group", { name: "Genre" })).toBeVisible();
   await app.getByRole("searchbox", { name: "Search titles and channels" }).focus();
   const link = cards(app).first().locator(".card__link");

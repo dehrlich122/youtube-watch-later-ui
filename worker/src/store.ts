@@ -26,7 +26,9 @@
 // 3 to 5 ms; the list parses in about 2 ms and stringifies in about 2.5 ms (timings vary by a third from run to run).
 // A pass parses the list twice, the details, `desc`, and stringifies the list once: 11 to 18 ms on paper. Open risk:
 // by these figures a labelling pass at 5,000 videos is over 10 ms of parsing, the free plan's CPU limit, so it is
-// still to be measured on the deployed Worker; the model's waiting time does not count, the parsing does.
+// still to be measured on the deployed Worker; the model's waiting time does not count, the parsing does. On
+// 2026-12-05 a full labelling run of 1,743 videos completed on the deployed Worker without the CPU limit error;
+// 5,000 is still unmeasured.
 //
 // Layout. Every key starts with the account key: "a:" plus the lower-case hex SHA-256 of the email trimmed and
 // lower-cased (`accountKey`), so an email never appears in a key name, and one account's keys can never be built

@@ -65,7 +65,7 @@ describe("the stubs the next packages fill in", () => {
     expect(labeller.categoryName("27")).toBe("Education");
     expect(CLASSIFY_RETRIES).toBe(3);
     expect(labeller.LABELLING_INSTRUCTION).toContain("You label YouTube videos");
-    for (const fn of [labeller.toVideoLabels, labellerFake.scriptedLabeller, labeller.PLACEHOLDER_LABELLER.label]) {
+    for (const fn of [labeller.toVideoLabels, labellerFake.scriptedLabeller]) {
       expect(typeof fn).toBe("function");
     }
     expect(DEFAULT_GEMINI_MODEL).toBe("gemini-3.5-flash-lite");
