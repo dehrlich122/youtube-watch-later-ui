@@ -135,6 +135,24 @@ Known and left, not faults to report: two devices marking within about a second 
 an address with a non-ASCII character cannot be allowlisted; a video YouTube no longer has leaves the list during
 "Getting details" with nothing saying why.
 
+## Session 6 — 2026-12-05 · M3, retest list for QA2 (`m3-signin-sync`)
+
+QA1 had no findings and the /simplify pass changed no code (`docs/M3/M3.md`, "M3-S"), so the site and the Worker
+are exactly what was tested at QA1. `npm run check` exits 0 on `739a5e8`, the last commit that changed code, and
+the check on PR #3 passed on GitHub.
+
+**The retest list is the one step QA1 could not do:**
+
+1. **Her account** (step 12 of the QA1 list). On any device, sign in at
+   https://dehrlich122.github.io/youtube-watch-later-ui/ with the second allowlisted Google account. Expect: her
+   email in the header and "Your list is empty.", not your list. Sign out, sign in as yourself: your list is
+   back, unchanged.
+   - If Google refuses her sign-in ("Access blocked"): her address is missing from the test users of the OAuth
+     app, or the app needs publishing (`docs/M3/setup.md`, "If something goes wrong").
+   - If the app says the account has no access: her address is not in `ALLOWED_EMAILS` as typed.
+
+Then the merge of PR #3, which is the owner's.
+
 <!-- One section per QA round:
 
 ## Session 1 — YYYY-MM-DD · M1 <title> (`<branch>`)
