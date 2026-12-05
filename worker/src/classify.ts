@@ -13,7 +13,9 @@ import type { StoredDetails } from "./store";
  * answer (`busy`, `minute-limit`, `daily-limit`, `refused`) changes nothing and is answered as `ClassifyResponse.next`
  * or the error `labelling-unavailable`. Otherwise the list is loaded again, because the call takes seconds and an import
  * may have changed it, and the result is applied to the videos still waiting in that fresh list before it is saved:
- * "done" with the labels, or "failed" for a video the labeller left out (all of them after a second `unusable`).
+ * "done" with the labels, or "failed" for a video the labeller left out (all of them after a second `unusable`). When
+ * that settles nothing (another device got there first), the answer is `handled` 0 with the batch's videos as they
+ * now stand on the fresh list, and nothing is written.
  * KV: 6 reads (list and marks, details, descriptions, list and marks again) and 1 write.
  */
 export async function handleClassify(ctx: AccountContext): Promise<Response> {
@@ -43,11 +45,15 @@ export async function handleClassify(ctx: AccountContext): Promise<Response> {
   const labels = result.ok ? result.labels : new Map<string, VideoLabels>();
   const fresh = await store.loadList();
   if (fresh === null) return jsonResponse(response(0, 0, [], { action: "finished" }));
-  const videos = applyResult(fresh.videos, new Set(ids), labels);
+  const batchIds = new Set(ids);
+  const videos = applyResult(fresh.videos, batchIds, labels);
   const changed = videos.filter((video, index) => video !== fresh.videos[index]);
   if (changed.length > 0) await store.saveList({ ...fresh, videos });
   const remaining = waitingCount(videos);
-  return jsonResponse(response(changed.length, remaining, changed, { action: remaining > 0 ? "more" : "finished" }));
+  // Nothing left to settle: another device labelled (or an import removed) the batch meanwhile. Hand back the batch's
+  // videos as they stand, so this device shows the other one's labels; no write.
+  const reported = changed.length > 0 ? changed : videos.filter((video) => batchIds.has(video.id));
+  return jsonResponse(response(changed.length, remaining, reported, { action: remaining > 0 ? "more" : "finished" }));
 }
 
 const LABEL_FIELDS = ["genre", "subTopics", "format", "energy", "summary"] as const satisfies readonly (keyof VideoLabels)[];

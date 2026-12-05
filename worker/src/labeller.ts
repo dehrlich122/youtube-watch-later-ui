@@ -100,7 +100,7 @@ export type VideoLabels = Required<Pick<Video, "genre" | "subTopics" | "format" 
  * - `daily-limit`: a 429 that says the day's calls are used up; it will answer tomorrow.
  * - `refused`: it will not answer however long the pass waits: a 400 or other refused request, a missing, empty or
  *   refused key, a region it does not serve. The pass answers the app with the error `labelling-unavailable`;
- *   `message` is plain words for the user.
+ *   `message` is for the Worker's log only, never sent to the app.
  *
  * `retryAfterSeconds` (`busy`, `minute-limit`) is whole seconds, rounded up from the delay the service gave, at least
  * `MIN_RETRY_SECONDS` (1) and at most `MAX_RETRY_SECONDS` (300); with no delay given it is `BUSY_RETRY_SECONDS` or
