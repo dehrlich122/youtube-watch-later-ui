@@ -3,14 +3,19 @@
 // hand-off messages and words the summary.
 import {
   type AppMessage,
+  appendImportLogEntry,
   type BookmarkletMessage,
+  emptyImportLog,
   HANDOFF_MESSAGES,
+  type ImportLog,
+  type ImportSummary,
+  type ImportVia,
   type Library,
+  mergeImport,
   validateExportPayload,
   YOUTUBE_ORIGIN,
 } from "shared";
-import { type ImportSummary, type ImportVia, mergeImport } from "./import";
-import { appendImportLogEntry, emptyImportLog, type ImportLog, loadImportLog, saveImportLog } from "./importLog";
+import { loadImportLog, saveImportLog } from "./importLog";
 import { type KeyValueStore, loadLibrary, saveLibrary } from "./storage";
 
 /** Why a list was not imported: it is not JSON, the checker refused it, or the browser would not save it. */

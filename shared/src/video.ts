@@ -67,7 +67,7 @@ export interface Video {
   channelId?: string;
   /** Length in whole seconds, above zero. Absent when YouTube shows no length (a live stream or upcoming premiere). */
   lengthSeconds?: number;
-  /** When the video was published on YouTube. Absent until classified. */
+  /** When the video was published on YouTube. Absent until YouTube's details are fetched (`YouTubeDetails`, M3). */
   uploadedAt?: string;
   /** When the app first saw the video in Watch Later; YouTube does not say when it was saved. */
   firstSeenAt: string;
@@ -81,8 +81,17 @@ export interface Video {
   energy?: Energy;
   /** One-line summary of what the video is about. Absent until classified. */
   summary?: string;
-  /** Absent until classified. */
+  /** Views when YouTube's details were fetched. Absent until then, or when YouTube does not say. */
   viewCount?: number;
+  /**
+   * Whether YouTube's details have been fetched (M3): "found" when `videos.list` returned the video, "not-found" when
+   * it returned nothing (deleted or private since it was saved; the Worker then also sets `unavailable`). Absent means
+   * still waiting: on every M2 list, the sample, and a video just imported. The Worker fetches a video once, so it
+   * asks YouTube only about videos without this field; a pass that fails leaves it absent, to be tried again.
+   * A single field rather than a flag beside `unavailable` because an import rewrites `unavailable` from the page
+   * (`IMPORTED_FIELDS`) and keeps every other field, so this one survives the next import.
+   */
+  enrichment?: "found" | "not-found";
   /** Place in Watch Later, from 1, as of the last import. Absent on sample data. */
   position?: number;
   /** A private or deleted video still on Watch Later: kept, but left out of every view. Absent means available. */
