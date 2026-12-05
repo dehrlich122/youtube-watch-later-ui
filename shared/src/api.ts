@@ -159,7 +159,7 @@ export const CLASSIFY_RETRIES = 3;
 
 /**
  * What the app does after a `POST /classify` pass (`ClassifyResponse.next`). Exactly one of:
- * - `more`: the pass labelled videos and more wait. Ask again, no sooner than `CLASSIFY_PASS_GAP_SECONDS` after
+ * - `more`: the pass labelled videos (or another device did: `handled` 0 with `videos` filled) and more wait. Ask again, no sooner than `CLASSIFY_PASS_GAP_SECONDS` after
  *   this pass started. It also starts the count of `retry` answers in a row again. A pass whose answer was unusable
  *   twice (the labeller asked once more inside the same request) marks that call's videos "failed" and answers
  *   `more` (or `finished` when none remain), so a pass always makes progress.
@@ -196,15 +196,21 @@ export type ClassifyNext =
  * the videos still waiting (`isAwaitingClassification`); then do what `next` says. One pass at a time: the next is asked for only when the
  * last has answered, and never sooner than `CLASSIFY_PASS_GAP_SECONDS` after the last one started (this keeps the
  * free limit of 15 calls a minute; two devices labelling at once stay under it). Stop at the first error (show it;
- * retrying is the user's choice). A `more` with `handled` 0 is an error to show (the Worker is making no progress),
- * never a reason to loop for ever. The Worker answers `handled` 0, `remaining` 0 and `finished` when nothing waits.
+ * retrying is the user's choice). A `more` with `handled` 0 and `videos` empty is an error to show (the Worker is
+ * making no progress), never a reason to loop for ever. A `more` with `handled` 0 but `videos` filled is ordinary:
+ * another device labelled this call's videos first, and `videos` are them as now stored. The Worker answers
+ * `handled` 0, `remaining` 0 and `finished` when nothing waits.
  */
 export interface ClassifyResponse {
   /** Videos this pass settled ("done" or "failed"). 0 for `retry` and `daily-limit`. */
   handled: number;
   /** Videos on the list still waiting for labels after this pass. */
   remaining: number;
-  /** Every video this pass changed, as now stored, in list order; the app swaps each in by id. Empty when none. */
+  /**
+   * Every video this pass changed, as now stored, in list order; the app swaps each in by id. Empty when none. When
+   * the pass settled nothing because another device labelled the call's videos first, those still on the list, as
+   * now stored.
+   */
   videos: Video[];
   /** What the app does next. */
   next: ClassifyNext;

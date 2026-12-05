@@ -362,7 +362,47 @@ describe("an import while the labeller works", () => {
     expect(body).toMatchObject({ handled: 2, remaining: 1, next: { action: "more" } });
   });
 
-  it("writes nothing when every video of the batch has left the list or been labelled meanwhile", async () => {
+  it("answers handled 0 with the other device's labels, and writes nothing, when it labelled the whole batch meanwhile", async () => {
+    const kvStore = kvWorld();
+    const store = await kvStore.store;
+    await seed(store, [waiting("aaa"), waiting("bbb")]);
+    const other: Partial<Video> = { genre: "Gaming", subTopics: ["other"], format: "Vlog", energy: "Light", summary: "By another device.", classification: "done" };
+    const deps = depsOver(kvStore.deps.openStore, {
+      async label(videos) {
+        const now = (await store.loadList()) as NonNullable<Awaited<ReturnType<AccountStore["loadList"]>>>;
+        await store.saveList({ ...now, videos: [...now.videos.map((v) => ({ ...v, ...other })), waiting("ccc")] });
+        return kvStore.labeller.label(videos);
+      },
+    });
+    kvStore.kv.resetCounts();
+    const { body } = await run(deps);
+    expect(kvStore.kv.writes).toBe(1); // the other device's save; the pass itself writes nothing
+    expect(body).toMatchObject({ handled: 0, remaining: 1, next: { action: "more" } });
+    expect(body.videos.map((v) => [v.id, v.genre, v.summary, v.classification])).toEqual([
+      ["aaa", "Gaming", "By another device.", "done"],
+      ["bbb", "Gaming", "By another device.", "done"],
+    ]);
+  });
+
+  it("answers finished, handled 0, with the other device's labels when it labelled everything meanwhile", async () => {
+    const kvStore = kvWorld();
+    const store = await kvStore.store;
+    await seed(store, [waiting("aaa")]);
+    const deps = depsOver(kvStore.deps.openStore, {
+      async label(videos) {
+        const now = (await store.loadList()) as NonNullable<Awaited<ReturnType<AccountStore["loadList"]>>>;
+        await store.saveList({ ...now, videos: now.videos.map((v) => ({ ...v, summary: "By another device.", classification: "done" })) });
+        return kvStore.labeller.label(videos);
+      },
+    });
+    kvStore.kv.resetCounts();
+    const { body } = await run(deps);
+    expect(kvStore.kv.writes).toBe(1);
+    expect(body).toMatchObject({ handled: 0, remaining: 0, next: { action: "finished" } });
+    expect(body.videos.map((v) => [v.id, v.summary])).toEqual([["aaa", "By another device."]]);
+  });
+
+  it("answers handled 0 and no videos when every video of the batch was removed meanwhile (a failure for the app when next is more)", async () => {
     const kvStore = kvWorld();
     const store = await kvStore.store;
     await seed(store, [waiting("aaa")]);
@@ -374,8 +414,8 @@ describe("an import while the labeller works", () => {
     });
     kvStore.kv.resetCounts();
     const { body } = await run(deps);
-    expect(kvStore.kv.writes).toBe(1);
-    expect(body).toMatchObject({ handled: 0, remaining: 1 });
+    expect(kvStore.kv.writes).toBe(1); // only the test's own save of the new list
+    expect(body).toEqual({ handled: 0, remaining: 1, videos: [], next: { action: "more" } });
     expect((await stored(store)).map((v) => [v.id, v.classification])).toEqual([["zzz", undefined]]);
   });
 });
