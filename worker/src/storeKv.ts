@@ -1,5 +1,5 @@
 // The KV-backed `AccountStore`: the layout, KV call counts and consistency rules are in `store.ts`.
-import { emptyImportLog, type ImportLog, type LibraryResponse, type Video, type YouTubeDetails } from "shared";
+import { emptyImportLog, type ImportLog, isClassifiedUnderCurrentList, type LibraryResponse, type Video, type YouTubeDetails } from "shared";
 import {
   type AccountStore,
   accountKey,
@@ -221,7 +221,7 @@ export async function openKvStore(kv: KvBinding, email: string, retryAfterMs = R
       }
 
       // The videos on the list this store loaded that are labelled "done" never need their description again.
-      const done = listRead === null ? null : new Set(listRead.videos.filter((v) => v.classification === "done").map((v) => v.id));
+      const done = listRead === null ? null : new Set(listRead.videos.filter((v) => v.classification === "done" && isClassifiedUnderCurrentList(v)).map((v) => v.id));
       const newlyDone = done === null ? 0 : done.size - meta.done;
       let next: { text: string; meta: DescriptionsMeta };
       if (text !== null && done !== null && newlyDone > 0 && (newlyDone * 2 >= meta.entries || text.length >= COMPACT_AT_LENGTH)) {

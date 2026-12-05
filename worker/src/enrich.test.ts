@@ -1,6 +1,6 @@
 // `POST /enrich` against the stand-in YouTube client (`scriptedYouTube`) and the stores: the memory store for what a
 // pass does, the KV store on `KvFake` for how many KV calls it costs (`store.ts`'s header). Nothing reaches YouTube.
-import { type ApiError, type EnrichResponse, type LibraryResponse, type Video, type YouTubeDetails } from "shared";
+import { type ApiError, type EnrichResponse, LABELS_VERSION, type LibraryResponse, type Video, type YouTubeDetails } from "shared";
 import { describe, expect, it } from "vitest";
 import { storedVideo, T0 } from "../../shared/src/importTestBuilders";
 import type { AccountContext, Deps } from "./deps";
@@ -110,8 +110,8 @@ describe("a pass", () => {
     const store = await world.store();
     await seed(store, [
       storedVideo("aaa", { enrichment: "found" }),
-      storedVideo("bbb", { enrichment: "found", classification: "done" }),
-      storedVideo("ccc", { enrichment: "found", classification: "failed" }),
+      storedVideo("bbb", { enrichment: "found", classification: "done", labelsVersion: LABELS_VERSION }),
+      storedVideo("ccc", { enrichment: "found", classification: "failed", labelsVersion: LABELS_VERSION }),
       storedVideo("ddd", { enrichment: "not-found", unavailable: true }),
       storedVideo("eee"),
     ]);
