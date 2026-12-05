@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { libraryOf, refusingStore, storedVideo } from "./importTestBuilders";
 import { clearLibraryCopy, COPY_STORAGE_KEY, copyOf, loadLibraryCopy, saveLibraryCopy } from "./libraryCopy";
-import { LIBRARY_STORAGE_KEY, memoryStore } from "./storage";
+import { OLD_LIST_KEY } from "./oldData";
+import { memoryStore } from "./storage";
 
 const EMAIL = "reader@example.com";
 const LIST = libraryOf([storedVideo("aaaaaaaaaaa"), storedVideo("bbbbbbbbbbb", { enrichment: "found" })]);
@@ -56,11 +57,11 @@ describe("the stored copy", () => {
 
   it("never reads or touches the M2 list's key", () => {
     const store = memoryStore();
-    store.setItem(LIBRARY_STORAGE_KEY, "m2 list");
+    store.setItem(OLD_LIST_KEY, "m2 list");
     expect(loadLibraryCopy(store, EMAIL)).toBeNull();
     saveLibraryCopy(store, copyOf(EMAIL, LIST, 0));
     clearLibraryCopy(store);
-    expect(store.getItem(LIBRARY_STORAGE_KEY)).toBe("m2 list");
+    expect(store.getItem(OLD_LIST_KEY)).toBe("m2 list");
   });
 
   it("clears the copy", () => {

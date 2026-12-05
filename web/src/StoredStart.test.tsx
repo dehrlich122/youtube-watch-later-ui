@@ -6,7 +6,8 @@ import { App } from "./App";
 import { copyOf, saveLibraryCopy } from "./lib/libraryCopy";
 import { gate, libraryOf, storedVideo, type WorkerKey, type WorkerStep, worker } from "./lib/importTestBuilders";
 import { saveSession } from "./lib/session";
-import { LIBRARY_STORAGE_KEY, memoryStore, saveLibrary } from "./lib/storage";
+import { OLD_LIST_KEY } from "./lib/oldData";
+import { memoryStore } from "./lib/storage";
 
 const EMAIL = "someone@example.com";
 const LIST = libraryOf([storedVideo("aaaaaaaaaaa", { title: "My own talk", lengthSeconds: 600 }), storedVideo("bbbbbbbbbbb", { title: "Another talk", lengthSeconds: 900 })]);
@@ -27,12 +28,12 @@ function startApp(script: Partial<Record<WorkerKey, WorkerStep[]>>, options: { s
 describe("signed out", () => {
   it("opens on the sample with its banner, and neither shows nor changes a list under the old key", () => {
     const store = memoryStore();
-    saveLibrary(store, LIST);
-    const before = store.getItem(LIBRARY_STORAGE_KEY);
+    store.setItem(OLD_LIST_KEY, JSON.stringify({ schema: 1, library: LIST }));
+    const before = store.getItem(OLD_LIST_KEY);
     render(<App store={store} workerUrl="https://worker.example.com" googleClientId="client.example.com" fetchFn={worker({}).fake} loadGoogle={() => new Promise(() => undefined)} />);
     expect(screen.getByText("Sample data")).toBeTruthy();
     expect(screen.queryByText("My own talk")).toBeNull();
-    expect(store.getItem(LIBRARY_STORAGE_KEY)).toBe(before);
+    expect(store.getItem(OLD_LIST_KEY)).toBe(before);
     expect(screen.getByRole("link", { name: "Import" })).toBeTruthy();
   });
 

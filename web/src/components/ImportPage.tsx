@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import type { KeyValueStore } from "../lib/storage";
 import type { ImportStatus } from "../lib/useHandoff";
 import type { Page } from "../lib/useHashPage";
 import type { SyncedLibrary } from "../lib/useSyncedLibrary";
 import { ImportStatusView } from "./ImportStatusView";
 import { ImportStored } from "./ImportStored";
+import { OldData } from "./OldData";
 import { PageLink } from "./PageLink";
 import { EnrichmentLine } from "./SyncLines";
 
@@ -17,9 +19,11 @@ interface ImportPageProps {
   /** Imports the paste box's text. */
   onPaste: (text: string) => void;
   onGo: (page: Page) => void;
+  /** The browser's storage, where the earlier version left its list and log. */
+  store: KeyValueStore;
 }
 
-export function ImportPage({ bookmarkletLink, sync, status, onPaste, onGo }: ImportPageProps) {
+export function ImportPage({ bookmarkletLink, sync, status, onPaste, onGo, store }: ImportPageProps) {
   const [pasted, setPasted] = useState("");
   const signedIn = sync.load.kind !== "signed-out";
 
@@ -73,6 +77,8 @@ export function ImportPage({ bookmarkletLink, sync, status, onPaste, onGo }: Imp
       </section>
 
       <ImportStored library={sync.library} signedIn={signedIn} loading={sync.load.kind === "loading"} onFetchLog={sync.fetchLog} />
+
+      <OldData store={store} />
     </main>
   );
 }
