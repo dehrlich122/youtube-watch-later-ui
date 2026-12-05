@@ -1,4 +1,4 @@
-import { CLASSIFY_PASS_GAP_SECONDS, type ClassifyNext, type Video } from "shared";
+import { CLASSIFY_PASS_GAP_SECONDS, type ClassifyNext, LABELS_VERSION, type Video } from "shared";
 import { describe, expect, it } from "vitest";
 import { storedVideo } from "./importTestBuilders";
 import { type ApiContext } from "./libraryApi";
@@ -48,7 +48,7 @@ function fakeClock(): Clock {
   return clock;
 }
 
-const labelled = (id: string): Video => storedVideo(id, { enrichment: "found", classification: "done", genre: "History" });
+const labelled = (id: string): Video => storedVideo(id, { enrichment: "found", classification: "done", labelsVersion: LABELS_VERSION, genre: "History" });
 const pass = (handled: number, remaining: number, next: ClassifyNext, videos: Video[] = []): Answer => ({ body: { handled, remaining, videos, next } });
 const more = (ids: string[], remaining: number) => pass(ids.length, remaining, { action: "more" }, ids.map(labelled));
 const finished = (ids: string[] = []) => pass(ids.length, 0, { action: "finished" }, ids.map(labelled));
@@ -75,7 +75,15 @@ describe("labellingProgress", () => {
   });
 
   it("counts a failed video as done", () => {
-    expect(labellingProgress([found("a", { classification: "failed" }), found("b")])).toEqual({ done: 1, total: 2 });
+    expect(labellingProgress([found("a", { classification: "failed", labelsVersion: LABELS_VERSION }), found("b")])).toEqual({ done: 1, total: 2 });
+  });
+
+  it("QA-006: counts a video labelled under an older list as waiting, in the total", () => {
+    // Old-version labels: `classification` is there, `labelsVersion` is absent (1) or below the current one.
+    const old = [found("a", { classification: "done" }), found("b", { classification: "failed", labelsVersion: 1 }), found("c", { classification: "done" })];
+    expect(labellingProgress(old)).toEqual({ done: 0, total: 3 });
+    expect(labellingProgress([...old, labelled("d")])).toEqual({ done: 1, total: 4 });
+    expect(hasVideosToLabel(old)).toBe(true);
   });
 
   it("leaves out unavailable, not-found and not-yet-enriched videos from both numbers", () => {

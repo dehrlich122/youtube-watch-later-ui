@@ -4,7 +4,7 @@
 // Since M2 a video may lack its channel, length and every classified field (genre, format, upload date, summary;
 // see `Video`). Each function says what it does with a missing value. On fully classified videos (the sample) the
 // behaviour is exactly M1's.
-import { FORMATS, type Format, GENRES, type Genre, type Video } from "shared";
+import { FORMATS, type Format, GENRES, type Genre, isClassifiedUnderCurrentList, type Video } from "shared";
 
 /** Length buckets, shortest first. Boundaries are in whole minutes and the lower bound is inclusive. */
 export const LENGTH_BUCKETS = ["under-5", "5-20", "20-60", "over-60"] as const;
@@ -249,6 +249,23 @@ export function groupVideos(videos: Video[], group: GroupKey): VideoGroup[] {
   );
 }
 
+/**
+ * The list as the web shows it: a video labelled under an older genre list (it has a `classification` but not one
+ * from the current `LABELS_VERSION`, QA-006) is shown as unlabelled, so `genre`, `subTopics`, `format`, `energy` and
+ * `summary` are left off a copy of it. Every other video (current labels, no labels, the sample) is the same object,
+ * and the same array comes back when nothing changed, so memoising on the result holds.
+ */
+export function withCurrentLabels(videos: Video[]): Video[] {
+  let changed = false;
+  const result = videos.map((video) => {
+    if (video.classification === undefined || isClassifiedUnderCurrentList(video)) return video;
+    changed = true;
+    const { genre: _genre, subTopics: _subTopics, format: _format, energy: _energy, summary: _summary, ...rest } = video;
+    return rest;
+  });
+  return changed ? result : videos;
+}
+
 /** Count and total length of the videos. A video with no length is counted but adds nothing to the total. */
 export function totals(videos: Video[]): Totals {
   let totalSeconds = 0;
@@ -267,11 +284,12 @@ export function chipCounts(videos: Video[], filters: Filters): ChipCounts {
   const genres = Object.fromEntries(GENRES.map((genre) => [genre, 0])) as Record<Genre, number>;
   const lengths = Object.fromEntries(LENGTH_BUCKETS.map((bucket) => [bucket, 0])) as Record<LengthBucket, number>;
   const formats = Object.fromEntries(FORMATS.map((format) => [format, 0])) as Record<Format, number>;
-  for (const video of filterVideos(videos, { ...filters, genres: [] })) if (video.genre) genres[video.genre] += 1;
+  // A genre or format outside the lists (a label from an older list that got through) is counted under no chip.
+  for (const video of filterVideos(videos, { ...filters, genres: [] })) if (video.genre && video.genre in genres) genres[video.genre] += 1;
   for (const video of filterVideos(videos, { ...filters, lengths: [] })) {
     if (video.lengthSeconds !== undefined) lengths[lengthBucket(video.lengthSeconds)] += 1;
   }
-  for (const video of filterVideos(videos, { ...filters, formats: [] })) if (video.format) formats[video.format] += 1;
+  for (const video of filterVideos(videos, { ...filters, formats: [] })) if (video.format && video.format in formats) formats[video.format] += 1;
   return { genres, lengths, formats };
 }
 

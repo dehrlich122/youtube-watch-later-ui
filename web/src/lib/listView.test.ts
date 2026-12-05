@@ -63,7 +63,7 @@ describe("resolveViewState", () => {
 
   it("keeps a genre filter when the list has genres, and ignores only the format one", () => {
     const resolved = resolveViewState(state({ genres: ["Music & Relaxation"], formats: ["Essay"] }), { ...BARE, genre: true });
-    expect(resolved.genres).toEqual(["Music"]);
+    expect(resolved.genres).toEqual(["Music & Relaxation"]);
     expect(resolved.formats).toEqual([]);
   });
 
@@ -91,7 +91,7 @@ describe("resolveViewState", () => {
   it("does not change its input", () => {
     const chosen = Object.freeze(state({ genres: ["Music & Relaxation"], group: "genre", sort: "uploaded-newest" }));
     expect(() => resolveViewState(chosen, BARE)).not.toThrow();
-    expect(chosen.genres).toEqual(["Music"]);
+    expect(chosen.genres).toEqual(["Music & Relaxation"]);
   });
 });
 
@@ -122,12 +122,12 @@ describe("a list that is only part labelled", () => {
     expect(missingFieldsNote(present)).toBeNull();
     expect(availableGroups(present)).toContain("genre");
     expect(availableGroups(present)).toContain("format");
-    expect(resolveViewState(state({ group: "genre", genres: ["Music & Relaxation"] }), present)).toMatchObject({ group: "genre", genres: ["Music"] });
+    expect(resolveViewState(state({ group: "genre", genres: ["Music & Relaxation"] }), present)).toMatchObject({ group: "genre", genres: ["Music & Relaxation"] });
   });
 
   it("still lists the unlabelled videos, in a last section called \"No genre yet\"", () => {
     const groups = groupVideos(videos, "genre");
-    expect(groups.map((group) => group.key)).toEqual(["Music", MISSING_KEY]);
+    expect(groups.map((group) => group.key)).toEqual(["Music & Relaxation", MISSING_KEY]);
     expect(groups[1].label).toBe(MISSING_LABELS.genre);
     expect(groups[1].videos.map((video) => video.id)).toEqual(["ccccccccccc"]);
   });

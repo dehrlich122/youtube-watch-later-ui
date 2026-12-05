@@ -1,6 +1,6 @@
 // The labelling loop inside the synced list (M4-4), against a scripted Worker, a memory store and a fake clock: no test waits.
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { ClassifyNext, Video } from "shared";
+import { type ClassifyNext, LABELS_VERSION, type Video } from "shared";
 import { describe, expect, it, vi } from "vitest";
 import { gate, libraryOf, payloadOf, storedVideo, type WorkerAnswer, type WorkerKey, type WorkerStep, worker } from "./importTestBuilders";
 import { COPY_STORAGE_KEY, loadLibraryCopy } from "./libraryCopy";
@@ -13,7 +13,7 @@ const IDS = ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc", "ddddddddddd"];
 
 const raw = (id: string) => storedVideo(id);
 const found = (id: string) => storedVideo(id, { enrichment: "found", viewCount: 5 });
-const labelled = (id: string): Video => storedVideo(id, { enrichment: "found", viewCount: 5, classification: "done", genre: "History" });
+const labelled = (id: string): Video => storedVideo(id, { enrichment: "found", viewCount: 5, classification: "done", labelsVersion: LABELS_VERSION, genre: "History" });
 const LIST = libraryOf(IDS.map(found));
 
 const listAnswer = (library: unknown, awaitingEnrichment = 0): WorkerAnswer => ({ body: { library, awaitingEnrichment, awaitingClassification: 0 } });

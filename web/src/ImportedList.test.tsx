@@ -1,7 +1,7 @@
 // The browse view on a list that came from the bookmarklet: videos with a title, usually a channel and a length, and
 // no genre, format, summary or upload date. Every video here is invented.
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import type { Video } from "shared";
+import { LABELS_VERSION, type Video } from "shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "./App";
 import { T0, storedVideo } from "./lib/importTestBuilders";
@@ -115,13 +115,42 @@ describe("controls for a list with no genre, format or upload date", () => {
   });
 });
 
+describe("videos labelled under an older genre list", () => {
+  // "Gaming" and "Sports" stand for names from the list before QA-006: a `classification`, no `labelsVersion`.
+  const old = (id: string, title: string, genre: string) =>
+    storedVideo(id, { title, enrichment: "found", classification: "done", genre: genre as never, format: "Vlog", summary: "Old words.", lengthSeconds: 600 });
+  const current = storedVideo("ccccccccccc", { title: "Current", enrichment: "found", classification: "done", labelsVersion: LABELS_VERSION, genre: "History", lengthSeconds: 600 });
+
+  it("QA-006: shows them as unlabelled, under 'No genre yet', with no chip for the old name", () => {
+    renderImported([old("aaaaaaaaaaa", "First", "Gaming"), old("bbbbbbbbbbb", "Second", "Sports"), current]);
+    expect(selectValue("Group by")).toBe("genre");
+    expect(sectionNames()).toEqual(["History", "No genre yet"]);
+    expect(cards().length).toBe(3);
+    const genres = within(screen.getByRole("group", { name: "Genre" }));
+    expect(genres.queryByRole("button", { name: /^Gaming/ })).toBeNull();
+    expect(genres.queryByRole("button", { name: /^Sports/ })).toBeNull();
+    expect(genres.getByRole("button", { name: /^History/ })).toBeTruthy();
+    expect(document.body.innerHTML).not.toMatch(/--genre-(gaming|sports)/);
+    expect(document.body.textContent).not.toContain("Old words.");
+  });
+
+  it("QA-006: a list with only old labels has no genre controls and says labels are coming", () => {
+    renderImported([old("aaaaaaaaaaa", "First", "Gaming"), old("bbbbbbbbbbb", "Second", "Sports")]);
+    expect(cards().length).toBe(2);
+    expect(screen.queryByRole("group", { name: "Genre" })).toBeNull();
+    expect(screen.queryByLabelText("Format")).toBeNull();
+    expect(screen.getByText("Genres and formats appear here once your videos are labelled.")).toBeTruthy();
+    expect(document.body.innerHTML).not.toMatch(/--genre-(gaming|sports)/);
+  });
+});
+
 describe("view states the list cannot honour", () => {
   it("ignores a genre and a format filter and an upload sort, without rewriting the address", () => {
-    window.history.replaceState(null, "", "/?genre=Music&format=Essay&sort=uploaded-newest");
+    window.history.replaceState(null, "", "/?genre=Kids&format=Essay&sort=uploaded-newest");
     renderImported();
     expect(Number.parseInt(countText(), 10)).toBe(4);
     expect(selectValue("Sort")).toBe("saved-newest");
-    expect(window.location.search).toBe("?genre=Music&format=Essay&sort=uploaded-newest");
+    expect(window.location.search).toBe("?genre=Kids&format=Essay&sort=uploaded-newest");
   });
 
   it("groups by channel when the address asks for genre or format", () => {

@@ -25,7 +25,7 @@ describe("encodeViewState", () => {
   });
 
   it("repeats a choice field once per choice, in the order chosen", () => {
-    expect(encodeViewState(state({ genres: ["Music & Relaxation", "History"] }))).toBe("genre=Music&genre=History");
+    expect(encodeViewState(state({ genres: ["Music & Relaxation", "History"] }))).toBe("genre=Music+%26+Relaxation&genre=History");
     expect(encodeViewState(state({ lengths: ["over-60", "under-5"] }))).toBe("length=over-60&length=under-5");
     expect(encodeViewState(state({ channelIds: ["UCb", "UCa"] }))).toBe("channel=UCb&channel=UCa");
   });
@@ -44,12 +44,12 @@ describe("encodeViewState", () => {
       minutes: 30,
     });
     expect(encodeViewState(full)).toBe(
-      "genre=Gaming&length=5-20&format=Vlog&channel=UC1&q=cats&watched=show&hidden=show&group=channel&sort=shortest&minutes=30",
+      "genre=Kids&length=5-20&format=Vlog&channel=UC1&q=cats&watched=show&hidden=show&group=channel&sort=shortest&minutes=30",
     );
   });
 
   it("encodes values as URLSearchParams does", () => {
-    expect(encodeViewState(state({ genres: ["Math & Data"] }))).toBe("genre=Science+%26+Nature");
+    expect(encodeViewState(state({ genres: ["Math & Data"] }))).toBe("genre=Math+%26+Data");
     expect(encodeViewState(state({ search: "a b&c=d" }))).toBe("q=a+b%26c%3Dd");
   });
 });
@@ -67,10 +67,10 @@ describe("decodeViewState", () => {
 
   it("reads every field", () => {
     const decoded = decodeViewState(
-      "genre=Gaming&length=5-20&format=Vlog&channel=UC1&q=cats&watched=show&hidden=show&group=channel&sort=shortest&minutes=30",
+      "genre=Kids&length=5-20&format=Vlog&channel=UC1&q=cats&watched=show&hidden=show&group=channel&sort=shortest&minutes=30",
     );
     expect(decoded).toEqual({
-      genres: ["Gaming"],
+      genres: ["Kids"],
       lengths: ["5-20"],
       formats: ["Vlog"],
       channelIds: ["UC1"],
@@ -88,7 +88,7 @@ describe("decodeViewState", () => {
   });
 
   it("drops genres, lengths and formats that are not in the lists", () => {
-    expect(decodeViewState("genre=Nonsense&genre=Music&length=huge&length=under-5&format=Opera&format=Vlog")).toEqual(
+    expect(decodeViewState("genre=Nonsense&genre=Music+%26+Relaxation&length=huge&length=under-5&format=Opera&format=Vlog")).toEqual(
       state({ genres: ["Music & Relaxation"], lengths: ["under-5"], formats: ["Vlog"] }),
     );
   });
@@ -99,8 +99,8 @@ describe("decodeViewState", () => {
   });
 
   it("keeps a repeated choice once, at its first position", () => {
-    const decoded = decodeViewState("genre=Music&genre=History&genre=Music&channel=a&channel=b&channel=a&length=5-20&length=5-20");
-    expect(decoded.genres).toEqual(["Music", "History"]);
+    const decoded = decodeViewState("genre=Music+%26+Relaxation&genre=History&genre=Music+%26+Relaxation&channel=a&channel=b&channel=a&length=5-20&length=5-20");
+    expect(decoded.genres).toEqual(["Music & Relaxation", "History"]);
     expect(decoded.channelIds).toEqual(["a", "b"]);
     expect(decoded.lengths).toEqual(["5-20"]);
   });
@@ -162,7 +162,7 @@ describe("decodeViewState", () => {
       "q=\ud800",
       "<script>alert(1)</script>",
       "__proto__=x&constructor=y&toString=z",
-      "genre[]=Music",
+      "genre[]=Kids",
       "a".repeat(100_000),
       "\n\t ",
     ];

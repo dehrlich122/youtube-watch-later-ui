@@ -2,23 +2,23 @@
 // The rules are those on `ClassifyResponse` and `ClassifyNext` in shared/src/api.ts, except that a `more` that handled
 // nothing but brought videos back is normal (another device labelled that batch during the call). No React here:
 // `useSyncedLibrary` keeps what these say in state. Every wait goes through an injectable `sleep`, so tests never wait.
-import { type ApiError, CLASSIFY_PASS_GAP_SECONDS, CLASSIFY_RETRIES, isAwaitingClassification, type Video } from "shared";
+import { type ApiError, CLASSIFY_PASS_GAP_SECONDS, CLASSIFY_RETRIES, isAwaitingClassification, isClassifiedUnderCurrentList, type Video } from "shared";
 import { type ApiContext, runClassifyPass } from "./libraryApi";
 
 /** How far labelling has got, worked out from the list itself so a run picked up on another day reads right. */
 export interface LabellingProgress {
-  /** Videos with a `classification`, of those that are found and available. */
+  /** Videos with a `classification` from the current label list, of those that are found and available. */
   done: number;
   /** Videos found and available: `done` plus the ones still waiting. */
   total: number;
 }
 
-/** Videos YouTube found and that are not `unavailable`: done are those with a `classification` ("failed" counts), the rest wait. */
+/** Videos YouTube found and that are not `unavailable`: done are those classified under the current list ("failed" counts; one labelled under an older list waits again), the rest wait. */
 export function labellingProgress(videos: Video[]): LabellingProgress {
   let done = 0;
   let total = 0;
   for (const video of videos) {
-    if (video.classification !== undefined && video.enrichment === "found" && video.unavailable !== true) {
+    if (isClassifiedUnderCurrentList(video) && video.enrichment === "found" && video.unavailable !== true) {
       done++;
       total++;
     } else if (isAwaitingClassification(video)) total++;

@@ -18,6 +18,7 @@ import {
   presentFields,
   sortVideos,
   totals,
+  withCurrentLabels,
 } from "./lib/library";
 import { resolveViewState } from "./lib/listView";
 import { browserStore, type KeyValueStore } from "./lib/storage";
@@ -148,8 +149,10 @@ function NoListPage({ view, sync, onGo, account }: NoListPageProps) {
   );
 }
 
-function ListPage({ videos, imported, markOwner, unreachable, sync, onGo, account }: ListPageProps) {
+function ListPage({ videos: stored, imported, markOwner, unreachable, sync, onGo, account }: ListPageProps) {
   const marking = useMarking(markOwner === null ? null : sync.mark, markOwner);
+  // A video labelled under an older genre list shows as unlabelled until it is labelled again (QA-006).
+  const videos = useMemo(() => withCurrentLabels(stored), [stored]);
   // What the person chose, as kept in the address bar; `state` is what this list can show of it.
   const [chosen, setState] = useViewState();
   const present = useMemo(() => presentFields(videos), [videos]);
