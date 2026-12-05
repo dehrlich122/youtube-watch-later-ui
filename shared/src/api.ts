@@ -91,7 +91,8 @@ export interface LibraryResponse {
   /**
    * Videos on the list waiting for labels (`isAwaitingClassification`: `enrichment` "found", no `classification`):
    * what `POST /classify` still has to label. 0 when `library` is absent. On opening, the app starts labelling when
-   * this is above 0 (after details, when `awaitingEnrichment` is above 0 too).
+   * this is above 0 (after details, when `awaitingEnrichment` is above 0 too). A video that is `unavailable` is not
+   * counted (it waits again if it comes back).
    */
   awaitingClassification: number;
 }
@@ -150,22 +151,29 @@ export interface EnrichResponse {
 /** At least this long between the starts of two `POST /classify` passes (`ClassifyResponse`). */
 export const CLASSIFY_PASS_GAP_SECONDS = 5;
 
-/** How many times the app retries a pass the labeller was too busy for (`retry`, `busy`) before it stops. */
-export const CLASSIFY_BUSY_RETRIES = 3;
+/**
+ * How many `retry` answers in a row the app follows, of either reason, before it stops and says labelling continues
+ * later. A pass that labels something (`more`) starts the count again.
+ */
+export const CLASSIFY_RETRIES = 3;
 
 /**
  * What the app does after a `POST /classify` pass (`ClassifyResponse.next`). Exactly one of:
  * - `more`: the pass labelled videos and more wait. Ask again, no sooner than `CLASSIFY_PASS_GAP_SECONDS` after
- *   this pass started.
+ *   this pass started. It also starts the count of `retry` answers in a row again. A pass whose answer was unusable
+ *   twice (the labeller asked once more inside the same request) marks that call's videos "failed" and answers
+ *   `more` (or `finished` when none remain), so a pass always makes progress.
  * - `finished`: nothing waits (`remaining` is 0). Stop.
  * - `retry`: the labeller did not answer this pass and nothing was changed; ask again after `afterSeconds` (always
- *   given, whole seconds, above 0). `busy`: the labeller is overloaded (a 503; its own delay, else 30 s). The app
- *   retries a run of `busy` passes at most `CLASSIFY_BUSY_RETRIES` times, then stops and says labelling continues
- *   later. `minute-limit`: the per-minute limit was reached (the delay given, else 60 s); waiting it out is enough,
- *   so these retries are not counted.
+ *   given, whole seconds from 1 to 300: the labeller's own delay rounded up and kept in that range, else 30 s for
+ *   `busy` and 60 s for `minute-limit`). `busy`: the labeller is overloaded, unreachable or too slow. `minute-limit`:
+ *   the per-minute limit was reached. The app follows at most `CLASSIFY_RETRIES` `retry` answers in a row, of either
+ *   reason; after the last it stops and says labelling continues later (the videos still wait; the next opening of
+ *   the app tries again).
  * - `daily-limit`: the day's limit of calls is used up and nothing was changed. Stop and say labelling continues
- *   tomorrow (the day resets at midnight Pacific time); the next opening of the app on any later day picks it up.
- *   This is not an error to the user.
+ *   tomorrow (the day resets at midnight Pacific time). The app stores no date: the next opening, the same day or
+ *   later, just starts labelling again, and gets this answer again until the limit has reset. This is not an error
+ *   to the user.
  */
 export type ClassifyNext =
   | { action: "more" }
@@ -183,7 +191,9 @@ export type ClassifyNext =
  *
  * The app's loop: after enrichment ends with `awaitingClassification` above 0, or on opening with it above 0 (and
  * nothing waiting for details), call `POST /classify`; replace each of `videos` in its copy by id; show
- * "Labelling: <done> of <total>"; then do what `next` says. One pass at a time: the next is asked for only when the
+ * "Labelling: <done> of <total>", worked out from its list and not counted pass by pass: done is the videos with a
+ * `classification` that would otherwise be waiting (`enrichment` "found" and not `unavailable`), total is done plus
+ * the videos still waiting (`isAwaitingClassification`); then do what `next` says. One pass at a time: the next is asked for only when the
  * last has answered, and never sooner than `CLASSIFY_PASS_GAP_SECONDS` after the last one started (this keeps the
  * free limit of 15 calls a minute; two devices labelling at once stay under it). Stop at the first error (show it;
  * retrying is the user's choice). A `more` with `handled` 0 is an error to show (the Worker is making no progress),
@@ -247,9 +257,10 @@ export const API_ERROR_STATUS = {
   /** YouTube could not be reached, failed, or its daily quota is used up; the message says which. Nothing was changed. */
   "youtube-unavailable": 503,
   /**
-   * `POST /classify` only: the labeller refused the pass in a way waiting will not fix (a refused request or key, a
-   * region it does not serve, an answer that is not what was asked for); the message says so in plain words. Nothing
-   * was changed and the videos still wait. Busy and limits are not errors: they are `ClassifyResponse.next`.
+   * `POST /classify` only: the labeller refused the pass in a way waiting will not fix (a refused request, a missing
+   * or refused key, a region it does not serve); the message says so in plain words. Nothing was changed and the
+   * videos still wait. Busy and limits are not errors: they are `ClassifyResponse.next`; an unusable answer is
+   * neither: the pass asks once more and then marks the videos "failed".
    */
   "labelling-unavailable": 503,
   /** Anything else that went wrong on the Worker. */

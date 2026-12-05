@@ -95,10 +95,11 @@ export interface Video {
   /**
    * Whether the Worker has labelled the video (M4): "done" when the labeller answered for it with labels on the lists
    * (`genre`, `subTopics`, `format`, `energy` and `summary` are then set), "failed" when a call that answered left it
-   * out or gave it a label off the lists (the labels stay absent and it is never sent again, so a pass always makes
+   * out or gave it a label off the lists, or when the labeller's answer was unusable twice in a row for the call it
+   * was in (the labels stay absent and it is never sent again, so a pass always makes
    * progress, as "not-found" does for details). Absent means waiting, or never to be sent: only a video with
-   * `enrichment` "found" and no `classification` waits (`isAwaitingClassification`); one YouTube does not know is
-   * never sent. A call that does not answer at all (the labeller busy, or a per-minute or daily limit reached) sets
+   * `enrichment` "found", no `classification` and not `unavailable` waits (`isAwaitingClassification`); one YouTube
+   * does not know, or that is unavailable, is never sent. A call that does not answer at all (the labeller busy, or a per-minute or daily limit reached) sets
    * neither value: the videos stay waiting for a later pass, because that is not a failure of the videos. A video is
    * labelled once; like `enrichment`, the field survives every later import.
    */
@@ -136,11 +137,13 @@ export type ClassifiedVideo = Video &
   >;
 
 /**
- * Whether `video` waits for labels (M4): YouTube found it (`enrichment` "found") and it has no `classification` yet.
+ * Whether `video` waits for labels (M4): YouTube found it (`enrichment` "found"), it has no `classification` yet,
+ * and it is not `unavailable`. A private or deleted video still on Watch Later is left out of every view, so it is
+ * not worth a label; it waits again if an import brings it back (an import rewrites `unavailable` from the page).
  * The one rule for the Worker's pass, its counts (`awaitingClassification`) and the app.
  */
 export function isAwaitingClassification(video: Video): boolean {
-  return video.enrichment === "found" && video.classification === undefined;
+  return video.enrichment === "found" && video.classification === undefined && video.unavailable !== true;
 }
 
 /** Everything the app knows about one person's backlog. */

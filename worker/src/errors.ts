@@ -10,7 +10,7 @@ const DEFAULT_MESSAGES: Record<ApiErrorCode, string> = {
   "not-found": "Not found.",
   "rate-limited": "Too many requests. Please try again in a minute.",
   "youtube-unavailable": "YouTube could not be reached. Please try again later.",
-  "labelling-unavailable": "Labelling is not available right now. Your videos are kept and will be labelled later.",
+  "labelling-unavailable": "Labelling is not working right now. Your videos are safe, but they are not being labelled.",
   internal: "Something went wrong on the server.",
 };
 
