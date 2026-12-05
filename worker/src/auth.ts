@@ -148,14 +148,17 @@ export async function verifyGoogleCredential(
 /**
  * Whether `email` may use the Worker. `allowedEmails` is `Env.ALLOWED_EMAILS`: comma-separated, each entry trimmed,
  * empty entries ignored. Compared case-insensitively (both sides lower-cased); no wildcards, no domain matching. An
- * empty list allows nobody.
+ * empty list allows nobody. An email with any character outside printable ASCII (0x21-0x7E) is refused before
+ * lower-casing, because some such characters lower-case to ASCII (the Kelvin sign becomes "k"); so an allowlist entry
+ * that itself contains a non-ASCII character can never match.
  */
 export function isAllowedEmail(email: string, allowedEmails: string): boolean {
+  if (!/^[\x21-\x7e]*$/.test(email)) return false;
   const wanted = email.toLowerCase();
   return allowedEmails
     .split(",")
-    .map((entry) => entry.trim().toLowerCase())
-    .some((entry) => entry !== "" && entry === wanted);
+    .map((entry) => entry.trim())
+    .some((entry) => entry !== "" && /^[\x21-\x7e]+$/.test(entry) && entry.toLowerCase() === wanted);
 }
 
 /** `POST /auth`: see the top of this file. */

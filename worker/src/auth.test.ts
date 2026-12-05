@@ -313,6 +313,14 @@ describe("isAllowedEmail", () => {
     }
   });
 
+  it("refuses an email with a non-ASCII character even when it lower-cases to a listed one", () => {
+    expect("Kate@example.com".toLowerCase()).toBe("kate@example.com");
+    expect(isAllowedEmail("kate@example.com", "kate@example.com")).toBe(true);
+    expect(isAllowedEmail("Kate@example.com", "kate@example.com")).toBe(false);
+    expect(isAllowedEmail("İda@example.com", "i̇da@example.com,ida@example.com")).toBe(false);
+    expect(isAllowedEmail("kate@example.com", "Kate@example.com")).toBe(false);
+  });
+
   it("allows nobody when the list is empty, including an empty email", () => {
     expect(isAllowedEmail("alice@example.com", "")).toBe(false);
     expect(isAllowedEmail("alice@example.com", " , ,")).toBe(false);
@@ -423,6 +431,14 @@ describe("handleAuth", () => {
     const text = await response.text();
     expect(JSON.parse(text)).toEqual(await errorResponse("not-allowed").json());
     expect(text).not.toContain("carol");
+  });
+
+  it("answers not-allowed for a verified Kelvin-sign look-alike of a listed email", async () => {
+    const { fetcher } = keySetFetcher([keyA]);
+    const credential = await signCredential(keyA, goodClaims(NOW, { email: "Kate@example.com" }));
+    const response = await handleAuth(authContext(makeDeps(fetcher, { ALLOWED_EMAILS: "kate@example.com" }), { credential }));
+    expect(response.status).toBe(403);
+    expect((await errorOf(response)).code).toBe("not-allowed");
   });
 
   it("allows nobody when the allowlist is empty", async () => {
