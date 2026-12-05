@@ -116,6 +116,25 @@ Known and left, not faults to report: the app tab reloaded at the moment the lis
 summary; on the local dev server only, a first import can read "Nothing has changed since your last import"
 (Rd4). Not hand-testable: the 10-second wait for the app's confirmation (Ra1b) and the "13 of 12" count (Ra6).
 
+## Session 5 — 2026-12-05 · M3 sign in, and the list on every device (`m3-signin-sync`, `739a5e8`) · QA1
+
+The list is "Hand-test list for QA1" in `docs/M3/M3.md`, tested on the published site against the deployed
+Worker.
+
+**QA1 result:** steps 1 to 11 and 13 to 15 all passed, no findings *(Owner, 2026-12-05)*. **Step 12 (the second
+allowlisted account sees its own empty list) was not tested**: her sign-in needs her. It is carried to the QA2
+retest list. The end-to-end suite covers the same thing against the local Worker (`e2e/sync.spec.ts`).
+
+The owner's calls *(Owner, 2026-12-05)*:
+
+- Signed out, the Import page keeps its link to the list page; no Google button there.
+- The Watched and Hide buttons on the cards are fine as they are.
+- The deployed Worker keeps `http://localhost:5173` as an allowed origin.
+
+Known and left, not faults to report: two devices marking within about a second of each other can lose one mark;
+an address with a non-ASCII character cannot be allowlisted; a video YouTube no longer has leaves the list during
+"Getting details" with nothing saying why.
+
 <!-- One section per QA round:
 
 ## Session 1 — YYYY-MM-DD · M1 <title> (`<branch>`)
