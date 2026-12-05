@@ -153,6 +153,9 @@ the check on PR #3 passed on GitHub.
 
 Then the merge of PR #3, which is the owner's.
 
+**QA2 result:** passed. "It's all working for her" *(Owner, 2026-12-05)*: the second account signs in and works.
+No findings.
+
 <!-- One section per QA round:
 
 ## Session 1 — YYYY-MM-DD · M1 <title> (`<branch>`)
