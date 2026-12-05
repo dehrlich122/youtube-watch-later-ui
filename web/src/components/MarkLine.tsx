@@ -22,17 +22,22 @@ export function useMarking(send: ((id: string, patch: VideoPatch) => Promise<Mar
   const latest = useRef(0);
   const undoRef = useRef<HTMLButtonElement>(null);
   const focusUndo = useRef(false);
-  const offered = send !== null;
+  const who = send === null ? null : (owner ?? "");
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when marking is switched on or off or the list's owner changes, though the body does not read them
-  useEffect(() => {
-    latest.current += 1;
+  // A change of who is marking ends the line and whatever is still in flight, in the same render that shows the new
+  // list. (An effect would run after the page is drawn: a press made before it ran would be wiped, with its answer.)
+  const [seen, setSeen] = useState(who);
+  if (seen !== who) {
+    setSeen(who);
     setLine(null);
-  }, [offered, owner]);
+    latest.current += 1;
+  }
 
-  // The line's "Undo" button exists only after the render that shows the line.
+  // The line's "Undo" button exists only after the render that shows the line. (Other lines, and the empty one at the
+  // start, leave the wish alone: a press can land before the first run of this effect.)
   useEffect(() => {
-    if (line?.kind === "done" && focusUndo.current) undoRef.current?.focus();
+    if (line?.kind !== "done") return;
+    if (focusUndo.current) undoRef.current?.focus();
     focusUndo.current = false;
   }, [line]);
 
