@@ -87,7 +87,7 @@ export function receivePastedText(text: string, store: KeyValueStore, now: strin
 }
 
 /** What to post back to the bookmarklet once its list has been dealt with. */
-export function receivedMessage(outcome: ReceiveOutcome): AppMessage {
+export function receivedMessage(outcome: { ok: true } | { ok: false; reasons: string[] }): AppMessage {
   return outcome.ok
     ? { type: HANDOFF_MESSAGES.received, accepted: true, reasons: [] }
     : { type: HANDOFF_MESSAGES.received, accepted: false, reasons: outcome.reasons };

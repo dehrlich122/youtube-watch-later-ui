@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Video } from "shared";
-import { EmptyState } from "./components/EmptyState";
+import { EmptyState, NoListYet } from "./components/EmptyState";
 import { FilterPanel } from "./components/FilterPanel";
 import { type AccountProps, Header } from "./components/Header";
 import { ImportPage } from "./components/ImportPage";
 import { MinutesPicker } from "./components/MinutesPicker";
 import { SearchBox } from "./components/SearchBox";
+import { EnrichmentLine, UnreachableNotice } from "./components/SyncLines";
 import { VideoGrid } from "./components/VideoGrid";
 import { sampleLibrary } from "./data/sample";
 import {
@@ -18,20 +19,21 @@ import {
   totals,
 } from "./lib/library";
 import { resolveViewState } from "./lib/listView";
-import type { KeyValueStore } from "./lib/storage";
+import { browserStore, type KeyValueStore } from "./lib/storage";
+import { listView } from "./lib/syncWords";
 import { type ImportStatus, useHandoff } from "./lib/useHandoff";
 import { type Page, useHashPage } from "./lib/useHashPage";
-import { browserStore, useLibrary } from "./lib/useLibrary";
 import { useSession } from "./lib/useSession";
+import { type SyncedLibrary, useSyncedLibrary } from "./lib/useSyncedLibrary";
 import { useViewState } from "./lib/useViewState";
 import { DEFAULT_VIEW_STATE, type ViewState } from "./lib/viewState";
 
 interface AppProps {
-  /** Overrides the list to browse (tests); by default the stored list, or the sample when there is none. */
+  /** Overrides the list to browse (tests); by default the signed-in person's list, or the sample when signed out. */
   videos?: Video[];
   /** True when `videos` is an imported list rather than the sample: no "Sample data" banner, and cards link to YouTube. */
   imported?: boolean;
-  /** Where the list is kept; the browser's local storage when not given. */
+  /** Where the session and the copy of the list are kept; the browser's local storage when not given. */
   store?: KeyValueStore;
   /** The bookmarklet's `javascript:` text for this build (empty when there is none), shown on the Import page. */
   bookmarkletLink?: string;
@@ -47,8 +49,16 @@ interface AppProps {
 
 export function App({ videos, imported, store, bookmarkletLink = "", workerUrl = "", googleClientId = "", fetchFn, loadGoogle }: AppProps) {
   const [kept] = useState(() => store ?? browserStore());
-  const library = useLibrary(kept);
   const session = useSession(kept, workerUrl, fetchFn);
+  // The list a signed-in person sees is the Worker's. With no Worker address there is no sign-in, so nobody is signed in.
+  const { state, token } = session;
+  const sync = useSyncedLibrary({
+    store: kept,
+    baseUrl: workerUrl,
+    session: workerUrl !== "" && state.kind === "signed-in" && token !== null ? { email: state.email, token } : null,
+    fetchFn,
+    onUnauthenticated: session.onUnauthenticated,
+  });
   // No Worker (or no Client ID) means no sign-in at all: the header is as it was, and Google's script is never asked for.
   const account: AccountProps | undefined =
     workerUrl && googleClientId
@@ -59,26 +69,35 @@ export function App({ videos, imported, store, bookmarkletLink = "", workerUrl =
   // showing is still taken, and the Import page shows the summary when the person gets there.
   const [status, setStatus] = useState<ImportStatus>({ kind: "idle" });
   // An accepted import stays until a newer list or the paste box replaces it: a late error or progress message
-  // (the box closed on YouTube after the paste fallback, say) does not undo what was imported.
+  // (the box closed on YouTube after the paste fallback, say) does not undo what was imported, nor one being saved.
   const showStatus = useCallback(
-    (next: ImportStatus) => setStatus((current) => (next.kind !== "done" && isAccepted(current) ? current : next)),
+    (next: ImportStatus) =>
+      setStatus((current) => ((next.kind === "progress" || next.kind === "error") && (isAccepted(current) || current.kind === "saving") ? current : next)),
     [],
   );
-  useHandoff((value) => library.receive(value, "tab"), showStatus);
-  // The summary is about the stored list: once that list is gone (forgotten here or in another tab) it goes too.
-  const stored = library.library !== null;
+  useHandoff((value) => sync.receive(value, "tab"), showStatus);
+  // The summary is about the signed-in person's list: once they are signed out (here or in another tab) it goes too.
+  const signedIn = sync.load.kind !== "signed-out";
   useEffect(() => {
-    if (!stored) setStatus((current) => (isAccepted(current) ? { kind: "idle" } : current));
-  }, [stored]);
-  const importPasted = (text: string) => setStatus({ kind: "done", outcome: library.receiveText(text) });
+    if (!signedIn) setStatus((current) => (isAccepted(current) ? { kind: "idle" } : current));
+  }, [signedIn]);
+  const importPasted = async (text: string) => {
+    setStatus({ kind: "saving" });
+    setStatus({ kind: "done", outcome: await sync.receiveText(text) });
+  };
   if (page === "import") {
-    return <ImportPage bookmarkletLink={bookmarkletLink} store={library} status={status} onPaste={importPasted} onGo={go} />;
+    return <ImportPage bookmarkletLink={bookmarkletLink} sync={sync} status={status} onPaste={importPasted} onGo={go} />;
+  }
+  const view = videos ? { kind: "list" as const } : listView(sync.load, sync.library);
+  if (view.kind === "loading" || view.kind === "empty" || view.kind === "unavailable") {
+    return <NoListPage view={view} sync={sync} onGo={go} account={account} />;
   }
   return (
     <ListPage
-      videos={videos ?? library.library?.videos ?? sampleLibrary.videos}
-      imported={imported ?? library.library !== null}
-      notice={library.unreadable === null ? undefined : `The saved list could not be read, so the sample is shown. ${library.unreadable}`}
+      videos={videos ?? sync.library?.videos ?? sampleLibrary.videos}
+      imported={imported ?? view.kind === "list"}
+      unreachable={view.kind === "list" ? view.unreachable : undefined}
+      sync={sync}
       onGo={go}
       account={account}
     />
@@ -89,16 +108,42 @@ function isAccepted(status: ImportStatus): boolean {
   return status.kind === "done" && status.outcome.ok;
 }
 
+type SyncProps = Pick<SyncedLibrary, "refresh" | "refreshing" | "enrichment" | "retryEnrichment">;
+
 interface ListPageProps {
   videos: Video[];
   imported: boolean;
-  /** A line under the header, e.g. that the saved list could not be read. */
-  notice?: string;
+  /** What the Worker said when it could not be reached (the list shown is then the copy). */
+  unreachable?: string;
+  sync: SyncProps;
   onGo: (page: Page) => void;
   account?: AccountProps;
 }
 
-function ListPage({ videos, imported, notice, onGo, account }: ListPageProps) {
+interface NoListPageProps {
+  view: { kind: "loading" | "empty" | "unavailable"; message?: string };
+  sync: SyncProps;
+  onGo: (page: Page) => void;
+  account?: AccountProps;
+}
+
+/** What the signed-in person sees before there is a list to browse: it is loading, the account has none, or the Worker could not be asked. */
+function NoListPage({ view, sync, onGo, account }: NoListPageProps) {
+  return (
+    <main className="page">
+      <Header count={0} totalSeconds={0} sample={false} onGo={onGo} account={account} />
+      {view.kind === "loading" ? (
+        <p className="sync-status" role="status">
+          Loading your list…
+        </p>
+      ) : null}
+      {view.kind === "unavailable" ? <UnreachableNotice message={view.message ?? ""} busy={sync.refreshing} onRetry={() => void sync.refresh()} /> : null}
+      {view.kind === "empty" ? <NoListYet onGo={onGo} /> : null}
+    </main>
+  );
+}
+
+function ListPage({ videos, imported, unreachable, sync, onGo, account }: ListPageProps) {
   // What the person chose, as kept in the address bar; `state` is what this list can show of it.
   const [chosen, setState] = useViewState();
   const present = useMemo(() => presentFields(videos), [videos]);
@@ -136,7 +181,8 @@ function ListPage({ videos, imported, notice, onGo, account }: ListPageProps) {
   return (
     <main className="page">
       <Header count={count} totalSeconds={totalSeconds} sample={!imported} onGo={onGo} account={account} />
-      {notice ? <p className="notice">{notice}</p> : null}
+      {unreachable === undefined ? null : <UnreachableNotice message={unreachable} busy={sync.refreshing} onRetry={() => void sync.refresh()} />}
+      <EnrichmentLine enrichment={sync.enrichment} onRetry={sync.retryEnrichment} />
       <SearchBox value={state.search} inputRef={searchRef} onChange={(search) => change({ search })} />
       <FilterPanel state={state} counts={counts} videos={videos} present={present} onChange={change} />
       <MinutesPicker

@@ -28,18 +28,6 @@ export interface LibraryState {
 
 type LogState = Pick<LibraryState, "log" | "logProblem">;
 
-/** `window.localStorage`; a store that refuses everything when the browser will not even give it out. */
-export function browserStore(): KeyValueStore {
-  try {
-    return window.localStorage;
-  } catch {
-    const blocked = () => {
-      throw new Error("storage is blocked");
-    };
-    return { getItem: blocked, setItem: blocked, removeItem: blocked };
-  }
-}
-
 /** The stored log for the page. One that cannot be read stays in the store, and its text is kept to offer for download. */
 function readLog(store: KeyValueStore): LogState {
   const stored = loadImportLog(store);
