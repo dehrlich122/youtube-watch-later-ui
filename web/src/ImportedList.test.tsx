@@ -36,12 +36,13 @@ describe("controls for a list with no genre, format or upload date", () => {
     expect(screen.getByText("Genres and formats arrive with the next version.")).toBeTruthy();
   });
 
-  it("keeps the length chips, the search box, the minutes picker and Hide watched", () => {
+  it("keeps the length chips, the search box, the minutes picker and the Show watched and Show hidden boxes", () => {
     renderImported();
     expect(screen.getByRole("group", { name: "Length" })).toBeTruthy();
     expect(screen.getByRole("searchbox")).toBeTruthy();
     expect(screen.getByRole("spinbutton")).toBeTruthy();
-    expect(screen.getByLabelText("Hide watched")).toBeTruthy();
+    expect(screen.getByLabelText("Show watched")).toBeTruthy();
+    expect(screen.getByLabelText("Show hidden")).toBeTruthy();
   });
 
   it("shows the genre controls, not the format ones, when some video has a genre", () => {

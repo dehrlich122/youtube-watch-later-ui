@@ -17,7 +17,8 @@ export const DEFAULT_VIEW_STATE: ViewState = {
   formats: [],
   channelIds: [],
   search: "",
-  hideWatched: false,
+  showWatched: false,
+  showHidden: false,
   group: "genre",
   sort: "saved-newest",
   minutes: null,
@@ -26,7 +27,7 @@ export const DEFAULT_VIEW_STATE: ViewState = {
 /**
  * The state as a query string without the leading "?", for `history.replaceState`. Fields equal to their default
  * are left out, so the default state encodes to "". Parameters, in this order: `genre`, `length`, `format`,
- * `channel` (each repeated once per choice, in the order chosen), `q` (the search text), `watched=hide`,
+ * `channel` (each repeated once per choice, in the order chosen), `q` (the search text), `watched=show`, `hidden=show`,
  * `group`, `sort`, `minutes`. Values are encoded as `URLSearchParams` does.
  */
 export function encodeViewState(state: ViewState): string {
@@ -36,7 +37,8 @@ export function encodeViewState(state: ViewState): string {
   for (const format of state.formats) params.append("format", format);
   for (const channelId of state.channelIds) params.append("channel", channelId);
   if (state.search !== DEFAULT_VIEW_STATE.search) params.set("q", state.search);
-  if (state.hideWatched) params.set("watched", "hide");
+  if (state.showWatched) params.set("watched", "show");
+  if (state.showHidden) params.set("hidden", "show");
   if (state.group !== DEFAULT_VIEW_STATE.group) params.set("group", state.group);
   if (state.sort !== DEFAULT_VIEW_STATE.sort) params.set("sort", state.sort);
   if (state.minutes !== null) params.set("minutes", String(state.minutes));
@@ -58,7 +60,8 @@ export function decodeViewState(query: string): ViewState {
     formats: choices(params, "format", FORMATS),
     channelIds: [...new Set(params.getAll("channel").filter((id) => id !== ""))],
     search: params.get("q") ?? DEFAULT_VIEW_STATE.search,
-    hideWatched: params.get("watched") === "hide",
+    showWatched: params.get("watched") === "show",
+    showHidden: params.get("hidden") === "show",
     group: oneOf(params.get("group"), GROUP_KEYS) ?? DEFAULT_VIEW_STATE.group,
     sort: oneOf(params.get("sort"), SORT_KEYS) ?? DEFAULT_VIEW_STATE.sort,
     minutes: /^\d+$/.test(params.get("minutes") ?? "") && isValidMinutes(minutes) ? minutes : null,

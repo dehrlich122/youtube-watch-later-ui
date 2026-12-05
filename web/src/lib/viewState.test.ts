@@ -12,14 +12,16 @@ describe("encodeViewState", () => {
 
   it("leaves out every field that equals its default", () => {
     expect(encodeViewState(state({ group: "genre", sort: "saved-newest", search: "", minutes: null }))).toBe("");
-    expect(encodeViewState(state({ hideWatched: false }))).toBe("");
+    expect(encodeViewState(state({ showWatched: false, showHidden: false }))).toBe("");
   });
 
   it("writes group, sort, minutes and watched when they differ", () => {
     expect(encodeViewState(state({ group: "none" }))).toBe("group=none");
     expect(encodeViewState(state({ sort: "longest" }))).toBe("sort=longest");
     expect(encodeViewState(state({ minutes: 45 }))).toBe("minutes=45");
-    expect(encodeViewState(state({ hideWatched: true }))).toBe("watched=hide");
+    expect(encodeViewState(state({ showWatched: true }))).toBe("watched=show");
+    expect(encodeViewState(state({ showHidden: true }))).toBe("hidden=show");
+    expect(encodeViewState(state({ showWatched: true, showHidden: true }))).toBe("watched=show&hidden=show");
   });
 
   it("repeats a choice field once per choice, in the order chosen", () => {
@@ -35,13 +37,14 @@ describe("encodeViewState", () => {
       formats: ["Vlog"],
       channelIds: ["UC1"],
       search: "cats",
-      hideWatched: true,
+      showWatched: true,
+      showHidden: true,
       group: "channel",
       sort: "shortest",
       minutes: 30,
     });
     expect(encodeViewState(full)).toBe(
-      "genre=Gaming&length=5-20&format=Vlog&channel=UC1&q=cats&watched=hide&group=channel&sort=shortest&minutes=30",
+      "genre=Gaming&length=5-20&format=Vlog&channel=UC1&q=cats&watched=show&hidden=show&group=channel&sort=shortest&minutes=30",
     );
   });
 
@@ -64,7 +67,7 @@ describe("decodeViewState", () => {
 
   it("reads every field", () => {
     const decoded = decodeViewState(
-      "genre=Gaming&length=5-20&format=Vlog&channel=UC1&q=cats&watched=hide&group=channel&sort=shortest&minutes=30",
+      "genre=Gaming&length=5-20&format=Vlog&channel=UC1&q=cats&watched=show&hidden=show&group=channel&sort=shortest&minutes=30",
     );
     expect(decoded).toEqual({
       genres: ["Gaming"],
@@ -72,7 +75,8 @@ describe("decodeViewState", () => {
       formats: ["Vlog"],
       channelIds: ["UC1"],
       search: "cats",
-      hideWatched: true,
+      showWatched: true,
+      showHidden: true,
       group: "channel",
       sort: "shortest",
       minutes: 30,
@@ -119,11 +123,16 @@ describe("decodeViewState", () => {
     }
   });
 
-  it("only treats watched=hide as hiding watched videos", () => {
-    expect(decodeViewState("watched=hide").hideWatched).toBe(true);
-    expect(decodeViewState("watched=show").hideWatched).toBe(false);
-    expect(decodeViewState("watched=1").hideWatched).toBe(false);
-    expect(decodeViewState("watched").hideWatched).toBe(false);
+  it("only treats watched=show and hidden=show as showing those videos", () => {
+    expect(decodeViewState("watched=show").showWatched).toBe(true);
+    expect(decodeViewState("hidden=show").showHidden).toBe(true);
+    expect(decodeViewState("watched=show").showHidden).toBe(false);
+    expect(decodeViewState("watched=1").showWatched).toBe(false);
+    expect(decodeViewState("hidden").showHidden).toBe(false);
+  });
+
+  it("reads an old watched=hide link as the default", () => {
+    expect(decodeViewState("watched=hide")).toEqual(DEFAULT_VIEW_STATE);
   });
 
   it("returns arrays that are not shared with the default state", () => {
@@ -196,7 +205,9 @@ describe("round trip", () => {
     state({ search: "日本語 café naïve ünïcödé" }),
     state({ search: "emoji 🎬 and 🎵" }),
     state({ search: "quote \" ' and \\ slash / and ?query=1&x" }),
-    state({ hideWatched: true }),
+    state({ showWatched: true }),
+    state({ showHidden: true }),
+    state({ showWatched: true, showHidden: true }),
     state({ group: "none" }),
     state({ group: "channel", sort: "uploaded-oldest" }),
     state({ minutes: 1 }),
@@ -207,7 +218,8 @@ describe("round trip", () => {
       formats: ["Review"],
       channelIds: ["UC1", "UC2"],
       search: "multi word search & more",
-      hideWatched: true,
+      showWatched: true,
+      showHidden: true,
       group: "format",
       sort: "longest",
       minutes: 25,
