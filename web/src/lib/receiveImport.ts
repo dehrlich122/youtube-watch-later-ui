@@ -1,88 +1,9 @@
-// What happens when a list arrives, by the tab hand-off or the paste box: check it, merge it with what is stored, save
-// it, log it. Pure apart from the store it is given; the page and `useLibrary` do the showing. Also reads the
-// hand-off messages and words the summary.
-import {
-  type AppMessage,
-  type BookmarkletMessage,
-  HANDOFF_MESSAGES,
-  type Library,
-  validateExportPayload,
-  YOUTUBE_ORIGIN,
-} from "shared";
-import { type ImportSummary, type ImportVia, mergeImport } from "./import";
-import { appendImportLogEntry, emptyImportLog, type ImportLog, loadImportLog, saveImportLog } from "./importLog";
-import { type KeyValueStore, loadLibrary, saveLibrary } from "./storage";
-
-/** Why a list was not imported: it is not JSON, the checker refused it, or the browser would not save it. */
-type RefusedKind = "not-json" | "invalid" | "not-saved";
-
-export type ReceiveOutcome =
-  | {
-      ok: true;
-      /** The library that was saved and is now the list. */
-      library: Library;
-      /** The import log with this import in it; what the log holds in the store when `logSaved`. */
-      log: ImportLog;
-      /** False when the library saved and the log did not: the import happened, the log misses it. */
-      logSaved: boolean;
-      /** True when the log was not saved because the stored one could not be read; it is left exactly as it was. */
-      logUnreadable: boolean;
-      /** True for the first import of a list (nothing was stored before). */
-      first: boolean;
-      summary: ImportSummary;
-    }
-  | { ok: false; kind: RefusedKind; reasons: string[] };
-
-/** Validates, merges, saves and logs one list. Nothing is stored unless the library saved. Never throws. */
-export function receiveImport(value: unknown, via: ImportVia, store: KeyValueStore, now: string): ReceiveOutcome {
-  const check = validateExportPayload(value);
-  if (!check.ok) return { ok: false, kind: "invalid", reasons: check.reasons };
-
-  // An unreadable stored list is replaced by this import, as `loadLibrary` promises.
-  const stored = loadLibrary(store);
-  const result = mergeImport(stored.status === "ok" ? stored.value : null, check.payload, now);
-  try {
-    saveLibrary(store, result.library);
-  } catch {
-    return {
-      ok: false,
-      kind: "not-saved",
-      reasons: ["The browser would not save the list (its storage is full or switched off), so nothing was changed."],
-    };
-  }
-
-  // A log that is there but cannot be read is not replaced by one entry: it stays as it is until the user decides.
-  const loaded = loadImportLog(store);
-  if (loaded.status === "unreadable") {
-    return { ok: true, library: result.library, log: emptyImportLog(), logSaved: false, logUnreadable: true, first: result.first, summary: result.summary };
-  }
-  const log = appendImportLogEntry(loaded.status === "ok" ? loaded.value : emptyImportLog(), check.payload, result, via);
-  let logSaved = true;
-  try {
-    saveImportLog(store, log);
-  } catch {
-    logSaved = false;
-  }
-  return { ok: true, library: result.library, log, logSaved, logUnreadable: false, first: result.first, summary: result.summary };
-}
-
-/** The paste box: the text must be JSON, then it goes the same way as a list from the tab. */
-export function receivePastedText(text: string, store: KeyValueStore, now: string): ReceiveOutcome {
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    return {
-      ok: false,
-      kind: "not-json",
-      reasons: ["That text is not a list from the bookmarklet. Paste exactly what it copied, with nothing added."],
-    };
-  }
-  return receiveImport(value, "paste", store, now);
-}
+// The words and messages around an arriving list: reads the bookmarklet's hand-off messages, answers them, and words
+// the import summary. The merge and the storing are the Worker's.
+import { type AppMessage, type BookmarkletMessage, HANDOFF_MESSAGES, type ImportSummary, type Library, YOUTUBE_ORIGIN } from "shared";
 
 /** What to post back to the bookmarklet once its list has been dealt with. */
-export function receivedMessage(outcome: ReceiveOutcome): AppMessage {
+export function receivedMessage(outcome: { ok: true } | { ok: false; reasons: string[] }): AppMessage {
   return outcome.ok
     ? { type: HANDOFF_MESSAGES.received, accepted: true, reasons: [] }
     : { type: HANDOFF_MESSAGES.received, accepted: false, reasons: outcome.reasons };
@@ -90,7 +11,7 @@ export function receivedMessage(outcome: ReceiveOutcome): AppMessage {
 
 /**
  * The bookmarklet's message, or null for anything else: a message from any origin but YouTube's, or of a shape the
- * hand-off does not have. A `list` message's payload is not checked here; `receiveImport` does that.
+ * hand-off does not have. A `list` message's payload is not checked here; the Worker does that.
  */
 export function readBookmarkletMessage(origin: string, data: unknown): BookmarkletMessage | null {
   if (origin !== YOUTUBE_ORIGIN || typeof data !== "object" || data === null) return null;

@@ -1,24 +1,31 @@
 import { useEffect, useRef, useState } from "react";
+import type { KeyValueStore } from "../lib/storage";
 import type { ImportStatus } from "../lib/useHandoff";
 import type { Page } from "../lib/useHashPage";
-import type { LibraryState } from "../lib/useLibrary";
+import type { SyncedLibrary } from "../lib/useSyncedLibrary";
 import { ImportStatusView } from "./ImportStatusView";
 import { ImportStored } from "./ImportStored";
+import { OldData } from "./OldData";
 import { PageLink } from "./PageLink";
+import { EnrichmentLine } from "./SyncLines";
 
 interface ImportPageProps {
   /** The `javascript:` text of the bookmarklet for this build; empty when the build has none. */
   bookmarkletLink: string;
-  store: LibraryState;
+  /** The signed-in person's list as the Worker has it (or nothing, signed out). */
+  sync: Pick<SyncedLibrary, "library" | "load" | "enrichment" | "retryEnrichment" | "fetchLog">;
   /** How the import stands; the app listens for the list, so this page only shows it. */
   status: ImportStatus;
   /** Imports the paste box's text. */
   onPaste: (text: string) => void;
   onGo: (page: Page) => void;
+  /** The browser's storage, where the earlier version left its list and log. */
+  store: KeyValueStore;
 }
 
-export function ImportPage({ bookmarkletLink, store, status, onPaste, onGo }: ImportPageProps) {
+export function ImportPage({ bookmarkletLink, sync, status, onPaste, onGo, store }: ImportPageProps) {
   const [pasted, setPasted] = useState("");
+  const signedIn = sync.load.kind !== "signed-out";
 
   return (
     <main className="page import">
@@ -30,8 +37,16 @@ export function ImportPage({ bookmarkletLink, store, status, onPaste, onGo }: Im
       </header>
       <p>
         YouTube does not let other sites read your Watch Later list, so this app gets it from your own browser. A bookmark on your
-        bookmarks bar copies the list from YouTube and hands it to this page. The list stays in this browser.
+        bookmarks bar copies the list from YouTube and hands it to this page. Your list is kept with your account, so it is there on your other devices.
       </p>
+      {signedIn ? null : (
+        <p>
+          Importing needs sign-in.{" "}
+          <PageLink to="list" onGo={onGo} className="import__link">
+            Sign in on the list page
+          </PageLink>
+        </p>
+      )}
 
       <section className="import__section" aria-labelledby="import-how">
         <h2 id="import-how">How to import</h2>
@@ -45,6 +60,7 @@ export function ImportPage({ bookmarkletLink, store, status, onPaste, onGo }: Im
       </section>
 
       <ImportStatusView status={status} onGo={onGo} />
+      <EnrichmentLine enrichment={sync.enrichment} onRetry={sync.retryEnrichment} />
 
       <section className="import__section" aria-labelledby="import-paste">
         <h2 id="import-paste">If the bookmark said it copied the list</h2>
@@ -60,13 +76,9 @@ export function ImportPage({ bookmarkletLink, store, status, onPaste, onGo }: Im
         </p>
       </section>
 
-      <ImportStored
-        library={store.library}
-        log={store.log}
-        logProblem={store.logProblem}
-        onForget={store.forget}
-        onStartNewLog={store.startNewLog}
-      />
+      <ImportStored library={sync.library} signedIn={signedIn} loading={sync.load.kind === "loading"} onFetchLog={sync.fetchLog} />
+
+      <OldData store={store} />
     </main>
   );
 }

@@ -9,7 +9,9 @@ import {
   importFromWatchLater,
   SITE,
   seeList,
-  test,
+  signedInTest as test,
+  signIn,
+  test as plainTest,
 } from "./helpers";
 
 const IMPORT_PAGE = `${SITE}/#import`;
@@ -30,32 +32,30 @@ test("text that is not a list is refused and nothing is stored", async ({ page }
   await expect(refused).toBeVisible();
   await expect(page.getByText("That text is not a list from the bookmarklet.")).toHaveCount(0);
 
-  await expect(page.getByText("No list has been imported in this browser yet.")).toBeVisible();
-  expect(await page.evaluate(() => localStorage.length)).toBe(0);
+  // Nothing was kept: the account has no list, so the Import page says so, and the list page is the empty one, not the sample.
+  await expect(page.getByText("No list has been imported yet.")).toBeVisible();
   await page.getByRole("link", { name: "Back to the list" }).click();
-  await expectSample(page);
+  await expect(page.getByText("Your list is empty.")).toBeVisible();
+  await expect(page.getByText("Sample data", { exact: true })).toHaveCount(0);
+  await expect(cards(page)).toHaveCount(0);
 });
 
-test("Keep it leaves the list, and Yes, forget it brings the sample back", async ({ page }) => {
+test("Sign out brings the sample back, and signing in again brings the list back", async ({ page, account }) => {
   const app = await importFromWatchLater(page);
   await expect(app.getByText("It holds 12 videos.")).toBeVisible();
-
-  await app.getByRole("button", { name: "Forget this list" }).click();
-  await app.getByRole("button", { name: "Keep it" }).click();
-  await expect(app.getByRole("button", { name: "Forget this list" })).toBeVisible();
-  await expect(app.getByText("It holds 12 videos.")).toBeVisible();
-  await app.getByRole("link", { name: "Back to the list" }).click();
+  await seeList(app);
   await expectList(app, FIXTURE_VIDEOS);
 
+  await app.getByRole("button", { name: "Sign out" }).click();
+  await expectSample(app);
   await app.getByRole("link", { name: "Import", exact: true }).click();
-  await app.getByRole("button", { name: "Forget this list" }).click();
-  await app.getByRole("button", { name: "Yes, forget it" }).click();
-  await expect(app.getByRole("status")).toContainText("Your list was forgotten.");
-  await expect(app.getByText("No list has been imported in this browser yet.")).toBeVisible();
-  await app.getByRole("link", { name: "Back to the list" }).click();
-  await expectSample(app);
+  await expect(app.getByText("Sign in to see your list.")).toBeVisible();
+  await expect(app.getByText("It holds 12 videos.")).toHaveCount(0);
   await app.reload();
-  await expectSample(app);
+  await expect(app.getByText("Sign in to see your list.")).toBeVisible();
+
+  await signIn(app, account);
+  await expectList(app, FIXTURE_VIDEOS);
 });
 
 test("the import log downloads with a full first entry and a second that names the video that left", async ({ page }) => {
@@ -106,12 +106,12 @@ test("an imported list has no genre controls, says why, and its length chips and
   await expect(cardFor(app, FIXTURE_VIDEOS[5].id)).toHaveCount(1);
 });
 
-test("the built Import page carries the bookmark link", async ({ page }) => {
+plainTest("the built Import page carries the bookmark link", async ({ page }) => {
   await page.goto(IMPORT_PAGE);
   await expect(page.getByRole("link", { name: "Import Watch Later" })).toHaveAttribute("href", /^javascript:/);
 });
 
-test("the paste box uses the same font as the search box", async ({ page }) => {
+plainTest("the paste box uses the same font as the search box", async ({ page }) => {
   await page.goto(SITE);
   const search = page.getByRole("searchbox", { name: "Search titles and channels" });
   const font = (box: Locator) =>
@@ -124,7 +124,7 @@ test("the paste box uses the same font as the search box", async ({ page }) => {
   expect(await font(page.getByLabel("Copied list"))).toEqual(searchFont);
 });
 
-test("an empty status paragraph adds no gap to the stored-list section", async ({ page }) => {
+plainTest("an empty status paragraph adds no gap to the stored-list section", async ({ page }) => {
   await page.goto(IMPORT_PAGE);
   const section = page.locator('[aria-labelledby="import-stored"]');
   const before = (await section.boundingBox())?.height;

@@ -97,14 +97,14 @@ describe("App", () => {
     expect(screen.getAllByRole("heading", { level: 2 }).length).toBeGreaterThan(1);
     setSelect("Group by", "none");
     expect(screen.queryAllByRole("heading", { level: 2 }).length).toBe(0);
-    expect(cards().length).toBe(SAMPLE.filter((v) => !v.hidden).length);
+    expect(cards().length).toBe(SAMPLE.filter((v) => !v.hidden && !v.watched).length);
   });
 
   it("puts the shortest video first when sorted by Shortest", () => {
     render(<App />);
     setSelect("Group by", "none");
     setSelect("Sort", "shortest");
-    const shortest = Math.min(...SAMPLE.filter((v) => !v.hidden).map((v) => v.lengthSeconds));
+    const shortest = Math.min(...SAMPLE.filter((v) => !v.hidden && !v.watched).map((v) => v.lengthSeconds));
     expect(within(cards()[0]).getByText(formatDuration(shortest))).toBeTruthy();
   });
 
@@ -174,13 +174,31 @@ describe("App", () => {
     expect(empty.getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("hides watched videos on request", () => {
+  it("leaves watched videos out until Show watched is ticked", () => {
     const watched = { ...video("w", 300), watched: true };
     render(<App videos={[video("a", 600), watched]} />);
+    expect(headerCount()).toBe(1);
+    expect(screen.queryByText("Watched")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Show watched"));
     expect(headerCount()).toBe(2);
     expect(screen.getByText("Watched")).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("Hide watched"));
+  });
+
+  it("leaves hidden videos out until Show hidden is ticked", () => {
+    const hidden = { ...video("h", 300), hidden: true };
+    render(<App videos={[video("a", 600), hidden]} />);
     expect(headerCount()).toBe(1);
+    fireEvent.click(screen.getByLabelText("Show hidden"));
+    expect(headerCount()).toBe(2);
+    fireEvent.click(screen.getByLabelText("Show hidden"));
+    expect(headerCount()).toBe(1);
+  });
+
+  it("opens the sample without its watched videos and Show watched brings them back", () => {
+    render(<App />);
+    const before = headerCount();
+    fireEvent.click(screen.getByLabelText("Show watched"));
+    expect(headerCount()).toBeGreaterThan(before);
   });
 });
 
@@ -319,7 +337,8 @@ describe("pre-QA2 fixes (M1-S)", () => {
     fireEvent.change(minutesInput(), { target: { value: "30" } });
     fireEvent.click(screen.getByRole("button", { name: "Suggest" }));
     fireEvent.click(chip("Genre", /^Technology/));
-    fireEvent.click(screen.getByLabelText("Hide watched"));
+    fireEvent.click(screen.getByLabelText("Show watched"));
+    fireEvent.click(screen.getByLabelText("Show hidden"));
     fireEvent.change(searchBox(), { target: { value: "zzzzqqqq" } });
     expect(cards().length).toBe(0);
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
@@ -329,7 +348,8 @@ describe("pre-QA2 fixes (M1-S)", () => {
     expect(minutesInput().value).toBe("30");
     expect(searchBox().value).toBe("");
     expect(chip("Genre", /^All/).getAttribute("aria-pressed")).toBe("true");
-    expect((screen.getByLabelText("Hide watched") as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText("Show watched") as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText("Show hidden") as HTMLInputElement).checked).toBe(false);
     expect(window.location.search).toBe("?group=channel&sort=shortest&minutes=30");
   });
 });

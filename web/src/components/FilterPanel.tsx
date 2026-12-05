@@ -91,10 +91,18 @@ export function FilterPanel({ state, counts, videos, present, onChange }: Filter
         <label className="check">
           <input
             type="checkbox"
-            checked={state.hideWatched}
-            onChange={(event) => onChange({ hideWatched: event.target.checked })}
+            checked={state.showWatched}
+            onChange={(event) => onChange({ showWatched: event.target.checked })}
           />
-          Hide watched
+          Show watched
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={state.showHidden}
+            onChange={(event) => onChange({ showHidden: event.target.checked })}
+          />
+          Show hidden
         </label>
       </div>
       {note ? <p className="filters__note">{note}</p> : null}

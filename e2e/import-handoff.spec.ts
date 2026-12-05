@@ -9,8 +9,9 @@ import {
   runBookmarkletWithoutTab,
   SITE,
   seeList,
+  signedInTest as test,
+  test as plainTest,
   statusBox,
-  test,
   waitForImported,
 } from "./helpers";
 
@@ -68,8 +69,8 @@ test("a list posted by a page that is not under youtube.com imports nothing, and
   await expect(app.getByText("Reading your list: 2", { exact: true })).toBeVisible();
 
   await expect(app.getByRole("heading", { level: 2, name: /imported|not read|not saved|could not be read/ })).toHaveCount(0);
-  await expect(app.getByText("No list has been imported in this browser yet.")).toBeVisible();
-  expect(await app.evaluate(() => localStorage.length)).toBe(0);
+  // The app tab shares the page's session, and the Worker holds no list: the stranger changed nothing.
+  await expect(app.getByText("No list has been imported yet.")).toBeVisible();
 
   // The same message from youtube.com, after the same handshake the bookmarklet uses, is taken.
   const youtube = await context.newPage();
@@ -139,7 +140,7 @@ test("Rb3: the app tab is sent back to the list while the bookmarklet is still r
   await expectFirstSummary(app);
 });
 
-test("Ra5: the page holds youtube.com's Trusted Types policy, so a markup string assigned in it throws", async ({
+plainTest("Ra5: the page holds youtube.com's Trusted Types policy, so a markup string assigned in it throws", async ({
   page,
 }) => {
   await openWatchLater(page);

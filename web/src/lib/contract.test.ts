@@ -1,12 +1,11 @@
 // The M1-0 contract: every name the library logic (M1-1) and the UI (M1-2) build on exists, and the style tokens
 // cover every genre. Behaviour tests live beside each module (library.test.ts, viewState.test.ts).
 import { type ClassifiedVideo, GENRES, type Video, validateExportPayload, YOUTUBE_ORIGIN } from "shared";
+import * as sharedModule from "shared";
 import { describe, expect, it } from "vitest";
 import { sampleLibrary } from "../data/sample";
 import tokensCss from "../styles/tokens.css?raw";
 import { genreColorVar } from "./genreColor";
-import * as importModule from "./import";
-import * as importLog from "./importLog";
 import * as library from "./library";
 import * as storage from "./storage";
 
@@ -23,36 +22,28 @@ describe("M2-0 contract", () => {
   it("declares every stub as a function", () => {
     for (const fn of [
       library.presentFields,
-      importModule.mergeImport,
-      storage.loadLibrary,
-      storage.saveLibrary,
-      storage.forgetLibrary,
-      importLog.appendImportLogEntry,
-      importLog.rebuildLoggedList,
-      importLog.loadImportLog,
-      importLog.saveImportLog,
-      importLog.clearImportLog,
-      importLog.serialiseImportLog,
+      sharedModule.mergeImport,
+      sharedModule.appendImportLogEntry,
+      sharedModule.rebuildLoggedList,
+      sharedModule.serialiseImportLog,
     ]) {
       expect(typeof fn).toBe("function");
     }
-    expect(importModule.IMPORTED_FIELDS).toContain("position");
-    expect(importLog.emptyImportLog()).toEqual({ version: importLog.IMPORT_LOG_VERSION, entries: [] });
-    expect(storage.LIBRARY_STORAGE_KEY).not.toBe(importLog.IMPORT_LOG_STORAGE_KEY);
-    expect(storage.LIBRARY_SCHEMA_VERSION).toBe(1);
+    expect(sharedModule.IMPORTED_FIELDS).toContain("position");
+    expect(sharedModule.emptyImportLog()).toEqual({ version: sharedModule.IMPORT_LOG_VERSION, entries: [] });
     expect(validateExportPayload).toBeTypeOf("function");
     expect(YOUTUBE_ORIGIN).toBe("https://www.youtube.com");
   });
 
   it("exports the types M2-2 and M2-4 build on", () => {
     const types: [
-      importModule.ImportedField,
-      importModule.VideoChange,
-      importLog.LoggedField,
-      importLog.LoggedChange,
-      importLog.FullLogEntry,
-      importLog.ChangesLogEntry,
-      importLog.ImportLogEntry,
+      sharedModule.ImportedField,
+      sharedModule.VideoChange,
+      sharedModule.LoggedField,
+      sharedModule.LoggedChange,
+      sharedModule.FullLogEntry,
+      sharedModule.ChangesLogEntry,
+      sharedModule.ImportLogEntry,
       storage.StoredLibrary,
     ] | null = null;
     expect(types).toBeNull();
@@ -74,7 +65,7 @@ describe("M2-0 contract", () => {
     expect(library.channelKey(bare)).toBe(library.MISSING_KEY);
     expect(library.channelKey({ ...bare, channelName: "Kettle Club" })).toBe("name:Kettle Club");
     expect(library.channelKey({ ...bare, channelName: "Kettle Club", channelId: "UCx" })).toBe("UCx");
-    expect(library.filterVideos([bare, { ...bare, id: "bbbbbbbbbb2", unavailable: true }], { genres: [], lengths: [], formats: [], channelIds: [], search: "", hideWatched: false })).toEqual([bare]);
+    expect(library.filterVideos([bare, { ...bare, id: "bbbbbbbbbb2", unavailable: true }], { genres: [], lengths: [], formats: [], channelIds: [], search: "", showWatched: false, showHidden: false })).toEqual([bare]);
   });
 });
 

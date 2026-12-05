@@ -2,5 +2,20 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "watch-later-api",
   "main": "src/index.ts",
-  "compatibility_date": "2026-11-01"
+  "compatibility_date": "2026-11-01",
+  // The deployed Worker's storage (src/store.ts has the layout).
+  "kv_namespaces": [
+    {
+      "binding": "STORE",
+      // The production KV namespace, created with `wrangler kv namespace create STORE` (an id, not a secret).
+      "id": "64fa9a064b8947d1b8982d839c08dfe9"
+    }
+  ],
+  // Public values only (src/env.ts). Secrets: `wrangler secret put`, or worker/.dev.vars locally.
+  "vars": {
+    "GOOGLE_CLIENT_ID": "600382909287-1rq5s4c693m479ir5qdjejjbcsiiga06.apps.googleusercontent.com",
+    "ALLOWED_ORIGINS": "https://dehrlich122.github.io,http://localhost:5173",
+    "GOOGLE_KEYS_URL": "https://www.googleapis.com/oauth2/v3/certs",
+    "YOUTUBE_API_BASE": "https://www.googleapis.com/youtube/v3"
+  }
 }

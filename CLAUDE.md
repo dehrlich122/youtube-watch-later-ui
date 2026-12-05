@@ -23,11 +23,12 @@ npm run dev:worker          # wrangler dev (reads worker/.dev.vars)
 npm run check               # typecheck + lint + dead code + duplication + tests + build; run before saying a task is done and before every commit
 npx vitest run worker/src/duration.test.ts -t "parses day-long"   # one test file / one test by name
 npm run typecheck           # the fast half, while iterating (also: lint, dead, dup, test, build)
+npm run deploy:worker       # publishes the Worker to Cloudflare (by hand, when a milestone is ready for QA); add `--dry-run` to see what it would upload
 npm run e2e                 # Playwright (Chromium) on the built site; run `npm run build` first. Part of `check`.
 ```
 
 Two folders are not workspaces but are covered by every check: `e2e/` (the Playwright suite, its config and the
-static server it starts on ports 4317 and 4318) and `bookmarklet/fixtures/` (a hand-made Watch Later page with
+servers it starts on ports 4317 to 4321: two builds of the site, the fixture, a local Worker and a stand-in for Google and YouTube) and `bookmarklet/fixtures/` (a hand-made Watch Later page with
 YouTube's real structure and invented videos, and `loadFixture` for jsdom tests).
 
 ## Definition of done

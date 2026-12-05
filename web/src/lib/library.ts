@@ -76,8 +76,10 @@ export interface Filters {
   channelIds: string[];
   /** Free text; blank means no search. See `filterVideos`. */
   search: string;
-  /** Leave out videos marked watched. */
-  hideWatched: boolean;
+  /** Include videos marked watched (left out otherwise). */
+  showWatched: boolean;
+  /** Include videos marked hidden (left out otherwise). */
+  showHidden: boolean;
 }
 
 /** How many videos and how long they run in total. */
@@ -143,7 +145,7 @@ export function channelKey(video: Video): string {
 }
 
 /**
- * The videos that match every filter, in their original order. Hidden and unavailable videos are always left out.
+ * The videos that match every filter, in their original order. Unavailable videos are always left out; watched ones unless `showWatched`, hidden ones unless `showHidden`.
  *
  * A video that lacks a field never matches a non-empty filter on that field: with no genre it matches no genre
  * chip, with no format no format chip, with no length no length chip. The channel filter compares `channelKey`.
@@ -155,8 +157,9 @@ export function channelKey(video: Video): string {
 export function filterVideos(videos: Video[], filters: Filters): Video[] {
   const words = filters.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return videos.filter((video) => {
-    if (video.hidden || video.unavailable) return false;
-    if (filters.hideWatched && video.watched) return false;
+    if (video.unavailable) return false;
+    if (video.hidden && !filters.showHidden) return false;
+    if (video.watched && !filters.showWatched) return false;
     if (filters.genres.length > 0 && !(video.genre && filters.genres.includes(video.genre))) return false;
     if (filters.formats.length > 0 && !(video.format && filters.formats.includes(video.format))) return false;
     if (filters.lengths.length > 0) {
@@ -256,8 +259,8 @@ export function totals(videos: Video[]): Totals {
 /**
  * For each genre, length bucket and format, how many videos would be shown if that chip were the only choice in
  * its own row while every other filter stayed as it is. Example: the "History" count applies the length, format,
- * channel, search and watched filters but not the genre filter. Every key is present, with 0 when nothing
- * matches. Hidden and unavailable videos are never counted, and a video that lacks a genre, length or format is
+ * channel, search, watched and hidden filters but not the genre filter. Every key is present, with 0 when nothing
+ * matches. A video the view leaves out (unavailable, or watched or hidden without its "show" choice) is never counted, and a video that lacks a genre, length or format is
  * counted under no chip in that row.
  */
 export function chipCounts(videos: Video[], filters: Filters): ChipCounts {

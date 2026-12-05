@@ -1,7 +1,8 @@
-// Bringing a list from the bookmarklet into the stored library: merge, archive, and say what changed. Pure: the
-// caller validates the payload first (`validateExportPayload` in shared), then saves the result (storage.ts) and
-// logs it (importLog.ts).
-import type { ExportedVideo, ExportPayload, Library, Video } from "shared";
+// Bringing a list from the bookmarklet into the stored library: merge, archive, and say what changed. Pure, and
+// shared so the browser and the Worker run the same merge (docs/M3/M3.md): the caller validates the payload first
+// (`validateExportPayload`), then saves the result and logs it (`appendImportLogEntry`, importLog.ts).
+import type { ExportedVideo, ExportPayload } from "./export";
+import type { Library, Video } from "./video";
 
 /** How an import arrived: the tab hand-off (`postMessage`) or the paste box (the clipboard fallback). */
 export type ImportVia = "tab" | "paste";

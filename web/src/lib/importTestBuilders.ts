@@ -1,36 +1,9 @@
-// Builders shared by the import, storage and import-log tests. Every video here is invented.
-import type { ExportedVideo, ExportPayload, Library, Video } from "shared";
+// Builders for the site's import, storage and import-log tests. The pure ones live in shared, beside the merge they
+// were written for, and are passed on from there so there is one copy; the store that refuses everything is the
+// browser's own. Every video here is invented.
 import type { KeyValueStore } from "./storage";
 
-export const T0 = "2026-01-01T00:00:00.000Z";
-export const T1 = "2026-01-08T00:00:00.000Z";
-export const T2 = "2026-01-15T00:00:00.000Z";
-
-/** A row as the bookmarklet reads it. `position` is filled in by `payloadOf` from the row's place in the list. */
-export type Row = Partial<ExportedVideo> & { id: string };
-
-/** A payload whose rows are numbered from 1 in the order given, each with a title of its own unless `row` gives one. */
-export function payloadOf(rows: Row[], over: Partial<ExportPayload> = {}): ExportPayload {
-  return {
-    version: 1,
-    exportedAt: T0,
-    bookmarkletVersion: "1",
-    pagePath: "/playlist?list=WL",
-    scrapeMs: 1200,
-    hiddenUnavailableCount: 0,
-    videos: rows.map((row, i) => ({ title: `Title of ${row.id}`, position: i + 1, unavailable: false, ...row })),
-    ...over,
-  };
-}
-
-/** A video as an earlier import stored it. */
-export function storedVideo(id: string, over: Partial<Video> = {}): Video {
-  return { id, title: `Title of ${id}`, firstSeenAt: T0, watched: false, hidden: false, ...over };
-}
-
-export function libraryOf(videos: Video[], over: Partial<Library> = {}): Library {
-  return { videos, updatedAt: T0, lastImportedAt: T0, ...over };
-}
+export { deepFreeze, libraryOf, payloadOf, storedVideo, T0, T1 } from "../../../shared/src/importTestBuilders";
 
 /** A store that refuses everything, as a browser with storage blocked or a full quota does. */
 export const refusingStore: KeyValueStore = {
@@ -45,11 +18,33 @@ export const refusingStore: KeyValueStore = {
   },
 };
 
-/** Freezes a value and everything inside it, so code that changes its input throws in the test. */
-export function deepFreeze<T>(value: T): T {
-  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const inner of Object.values(value)) deepFreeze(inner);
-  }
-  return value;
+// A fake Worker for the tests of the synced list: each route answers its steps in turn (the last repeats), and every
+// request is noted. A step may be a function that waits for a `gate()` to open.
+export type WorkerKey = "GET /library" | "POST /import" | "POST /enrich" | "GET /log" | `PATCH /video/${string}`;
+export type WorkerAnswer = { status?: number; body: unknown } | "network-error";
+export type WorkerStep = WorkerAnswer | (() => Promise<WorkerAnswer>);
+
+/** A gate a test opens when it wants an answer to arrive. */
+export function gate() {
+  let open: () => void = () => undefined;
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  return { opened, open };
+}
+
+/** A fake Worker: `fake` is its `fetch`, `calls` what it was asked, `count` how many times a route was. */
+export function worker(script: Partial<Record<WorkerKey, WorkerStep[]>>) {
+  const calls: Array<{ key: string; body: unknown; auth: string | null }> = [];
+  const used: Record<string, number> = {};
+  const fake = (async (url: string, init: RequestInit) => {
+    const key = `${init.method} ${new URL(url).pathname}`;
+    const headers = init.headers as Record<string, string>;
+    calls.push({ key, body: init.body === undefined ? undefined : JSON.parse(init.body as string), auth: headers.Authorization ?? null });
+    const steps = script[key as WorkerKey] ?? [{ status: 404, body: { code: "not-found", message: "No such route." } }];
+    const step = steps[Math.min(used[key] ?? 0, steps.length - 1)];
+    used[key] = (used[key] ?? 0) + 1;
+    const answer = typeof step === "function" ? await step() : step;
+    if (answer === "network-error") throw new TypeError("failed");
+    return new Response(JSON.stringify(answer.body), { status: answer.status ?? 200 });
+  }) as unknown as typeof fetch;
+  return { fake, calls, count: (key: WorkerKey) => calls.filter((call) => call.key === key).length };
 }

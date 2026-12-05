@@ -16,9 +16,22 @@ function bookmarkletLink(command: "build" | "serve"): string {
   }
 }
 
+/** Google's public Client ID for sign-in (not a secret); WLO_GOOGLE_CLIENT_ID at build time overrides it. */
+const GOOGLE_CLIENT_ID =
+  process.env.WLO_GOOGLE_CLIENT_ID || "600382909287-1rq5s4c693m479ir5qdjejjbcsiiga06.apps.googleusercontent.com";
+
+/** The Worker's address: WLO_WORKER_URL at build time; the local Worker for the dev server; otherwise empty (no sign-in). */
+function workerUrl(command: "build" | "serve"): string {
+  return process.env.WLO_WORKER_URL || (command === "serve" ? "http://localhost:8787" : "");
+}
+
 // Relative base so the build works under any GitHub Pages sub-path.
 export default defineConfig(({ command }) => ({
   base: "./",
   plugins: [react()],
-  define: { __BOOKMARKLET_LINK__: JSON.stringify(bookmarkletLink(command)) },
+  define: {
+    __BOOKMARKLET_LINK__: JSON.stringify(bookmarkletLink(command)),
+    __GOOGLE_CLIENT_ID__: JSON.stringify(GOOGLE_CLIENT_ID),
+    __WORKER_URL__: JSON.stringify(workerUrl(command)),
+  },
 }));

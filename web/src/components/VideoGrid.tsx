@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import type { VideoGroup } from "../lib/library";
 import { formatCountAndTime } from "../lib/totalTime";
 import { VideoCard } from "./VideoCard";
@@ -8,9 +9,10 @@ interface VideoGridProps {
   titled: boolean;
   /** Whether the list is an imported one (cards link to YouTube) rather than the sample. */
   imported: boolean;
+  onMark?: ComponentProps<typeof VideoCard>["onMark"];
 }
 
-export function VideoGrid({ groups, titled, imported }: VideoGridProps) {
+export function VideoGrid({ groups, titled, imported, onMark }: VideoGridProps) {
   return (
     <div className="sections">
       {groups.map((group) => (
@@ -23,7 +25,7 @@ export function VideoGrid({ groups, titled, imported }: VideoGridProps) {
           ) : null}
           <div className="grid">
             {group.videos.map((video) => (
-              <VideoCard key={video.id} video={video} imported={imported} />
+              <VideoCard key={video.id} video={video} imported={imported} onMark={onMark} />
             ))}
           </div>
         </section>

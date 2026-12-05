@@ -8,8 +8,9 @@ import {
   importFromWatchLater,
   SITE,
   seeList,
+  signedInTest as test,
+  signIn,
   statusBox,
-  test,
 } from "./helpers";
 
 const PAGE_SIZE = 5;
@@ -29,10 +30,11 @@ test("the bookmarklet reads the paged list and the app shows it", async ({ page 
   await expect(thumbnail).toHaveJSProperty("naturalWidth", 1);
 });
 
-test("the list stays after a reload, in a new page, and is not seen from a new browser context", async ({
+test("the list stays after a reload and in a new page; a new browser sees the sample until it signs in as the same account", async ({
   page,
   context,
   freshContext,
+  account,
 }) => {
   const app = await importFromWatchLater(page, { pageSize: PAGE_SIZE });
   await seeList(app);
@@ -45,9 +47,12 @@ test("the list stays after a reload, in a new page, and is not seen from a new b
   await another.goto(`${SITE}/`);
   await expectList(another, FIXTURE_VIDEOS);
 
+  // The list is the account's, kept by the Worker: a browser that has not signed in has none of it.
   const other = await (await freshContext()).newPage();
   await other.goto(`${SITE}/`);
   await expectSample(other);
+  await signIn(other, account);
+  await expectList(other, FIXTURE_VIDEOS);
 });
 
 test("importing again after a video left Watch Later removes it from the list", async ({ page }) => {

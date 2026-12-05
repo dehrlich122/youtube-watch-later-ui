@@ -116,6 +116,46 @@ Known and left, not faults to report: the app tab reloaded at the moment the lis
 summary; on the local dev server only, a first import can read "Nothing has changed since your last import"
 (Rd4). Not hand-testable: the 10-second wait for the app's confirmation (Ra1b) and the "13 of 12" count (Ra6).
 
+## Session 5 — 2026-12-05 · M3 sign in, and the list on every device (`m3-signin-sync`, `739a5e8`) · QA1
+
+The list is "Hand-test list for QA1" in `docs/M3/M3.md`, tested on the published site against the deployed
+Worker.
+
+**QA1 result:** steps 1 to 11 and 13 to 15 all passed, no findings *(Owner, 2026-12-05)*. **Step 12 (the second
+allowlisted account sees its own empty list) was not tested**: her sign-in needs her. It is carried to the QA2
+retest list. The end-to-end suite covers the same thing against the local Worker (`e2e/sync.spec.ts`).
+
+The owner's calls *(Owner, 2026-12-05)*:
+
+- Signed out, the Import page keeps its link to the list page; no Google button there.
+- The Watched and Hide buttons on the cards are fine as they are.
+- The deployed Worker keeps `http://localhost:5173` as an allowed origin.
+
+Known and left, not faults to report: two devices marking within about a second of each other can lose one mark;
+an address with a non-ASCII character cannot be allowlisted; a video YouTube no longer has leaves the list during
+"Getting details" with nothing saying why.
+
+## Session 6 — 2026-12-05 · M3, retest list for QA2 (`m3-signin-sync`)
+
+QA1 had no findings and the /simplify pass changed no code (`docs/M3/M3.md`, "M3-S"), so the site and the Worker
+are exactly what was tested at QA1. `npm run check` exits 0 on `739a5e8`, the last commit that changed code, and
+the check on PR #3 passed on GitHub.
+
+**The retest list is the one step QA1 could not do:**
+
+1. **Her account** (step 12 of the QA1 list). On any device, sign in at
+   https://dehrlich122.github.io/youtube-watch-later-ui/ with the second allowlisted Google account. Expect: her
+   email in the header and "Your list is empty.", not your list. Sign out, sign in as yourself: your list is
+   back, unchanged.
+   - If Google refuses her sign-in ("Access blocked"): her address is missing from the test users of the OAuth
+     app, or the app needs publishing (`docs/M3/setup.md`, "If something goes wrong").
+   - If the app says the account has no access: her address is not in `ALLOWED_EMAILS` as typed.
+
+Then the merge of PR #3, which is the owner's.
+
+**QA2 result:** passed. "It's all working for her" *(Owner, 2026-12-05)*: the second account signs in and works.
+No findings.
+
 <!-- One section per QA round:
 
 ## Session 1 — YYYY-MM-DD · M1 <title> (`<branch>`)
