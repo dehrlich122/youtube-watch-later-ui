@@ -3,7 +3,11 @@
 //
 // The local Worker (worker/wrangler.e2e.jsonc) is pointed at it instead of Google and YouTube:
 //   GET /oauth2/v3/certs   the JWK set the suite's sign-in credentials are signed with (Google's keys, as a Worker reads them)
-//   GET /youtube/v3/videos YouTube's `videos.list`: an invented answer for every id asked about, the same every time
+//   GET /youtube/v3/videos YouTube's `videos.list`: an invented answer for every id asked about, the same every time,
+//                          except for two kinds of id a test can plant in the fixture page by renaming a row (the
+//                          ids are the control, so tests running in parallel on the other ids never see it):
+//                          `fxtGONE…` is a video YouTube does not know (left out of the answer, as for a deleted
+//                          video), and `fxtSLOW…` makes the whole answer wait SLOW_MS, so "Getting details" can be seen.
 // And the suite's own steps (never the Worker's) use two more:
 //   GET /next-account      the next unused address of the allowed pool, with a credential signed for it. One per call,
 //                          never the same twice in a run, so parallel tests and retries never share an account. When the
@@ -20,6 +24,9 @@ const CLIENT_ID = "e2e-client-id.example.com";
 // Must equal YOUTUBE_API_KEY in worker/wrangler.e2e.vars: a request without it is refused, as YouTube would.
 const YOUTUBE_KEY = "e2e-not-a-secret-youtube-key";
 const KEY_ID = "e2e-key";
+const UNKNOWN_PREFIX = "fxtGONE";
+const SLOW_PREFIX = "fxtSLOW";
+const SLOW_MS = 3000;
 
 const port = Number(process.argv[2]);
 if (!port) {
@@ -80,7 +87,10 @@ const server = createServer((request, response) => {
     case "/youtube/v3/videos": {
       if (url.searchParams.get("key") !== YOUTUBE_KEY) return send(response, 400, { error: { errors: [{ reason: "keyInvalid" }] } });
       const ids = (url.searchParams.get("id") ?? "").split(",").filter((id) => id !== "");
-      return send(response, 200, { items: ids.map(videoItem) });
+      const reply = () => send(response, 200, { items: ids.filter((id) => !id.startsWith(UNKNOWN_PREFIX)).map(videoItem) });
+      if (ids.some((id) => id.startsWith(SLOW_PREFIX))) setTimeout(reply, SLOW_MS);
+      else reply();
+      return;
     }
     case "/next-account": {
       if (handedOut >= pool.length) {
