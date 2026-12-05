@@ -108,7 +108,8 @@ export async function openKvStore(kv: KvBinding, email: string, retryAfterMs = R
     },
 
     async saveMark(id, mark) {
-      const current = await readMarks();
+      // The marks this request already read (PATCH loads the list first): `store.ts` counts one read of them.
+      const current = marksRead ?? (await readMarks());
       const next: MarksValue = { rev: current.rev + 1, marks: { ...current.marks, [id]: [mark.watched, mark.hidden] } };
       await write("marks", JSON.stringify(next));
       marksRead = next;
