@@ -35,7 +35,7 @@ function input(id: string): LabelInput {
 const VIDEOS = [input("v1"), input("v2"), input("v3")];
 
 function labels(over: Partial<VideoLabels> = {}): VideoLabels {
-  return { genre: "Technology", subTopics: ["rust", "compilers"], format: "Tutorial", energy: "Deep", summary: "A small compiler.", ...over };
+  return { genre: "Tech & Apps", subTopics: ["rust", "compilers"], format: "Tutorial", energy: "Deep", summary: "A small compiler.", ...over };
 }
 
 /** What the model would write for `id`. */

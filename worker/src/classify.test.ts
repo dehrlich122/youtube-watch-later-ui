@@ -335,7 +335,7 @@ describe("an import while the labeller works", () => {
         const result = await inner.label(videos);
         // The labeller "runs" for seconds: meanwhile an import adds ddd, drops bbb, and another device labels ccc.
         const now = (await store.loadList()) as NonNullable<Awaited<ReturnType<AccountStore["loadList"]>>>;
-        const other: Partial<Video> = { genre: "Gaming", subTopics: ["other"], format: "Vlog", energy: "Light", summary: "By another device.", classification: "done" };
+        const other: Partial<Video> = { genre: "Kids", subTopics: ["other"], format: "Vlog", energy: "Light", summary: "By another device.", classification: "done" };
         const videos2 = now.videos
           .filter((v) => v.id !== "bbb")
           .map((v) => (v.id === "ccc" ? { ...v, ...other } : v));
@@ -366,7 +366,7 @@ describe("an import while the labeller works", () => {
     const kvStore = kvWorld();
     const store = await kvStore.store;
     await seed(store, [waiting("aaa"), waiting("bbb")]);
-    const other: Partial<Video> = { genre: "Gaming", subTopics: ["other"], format: "Vlog", energy: "Light", summary: "By another device.", classification: "done" };
+    const other: Partial<Video> = { genre: "Kids", subTopics: ["other"], format: "Vlog", energy: "Light", summary: "By another device.", classification: "done" };
     const deps = depsOver(kvStore.deps.openStore, {
       async label(videos) {
         const now = (await store.loadList()) as NonNullable<Awaited<ReturnType<AccountStore["loadList"]>>>;

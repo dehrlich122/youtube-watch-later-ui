@@ -186,7 +186,7 @@ describe.each([
     it("brings a video back from the archive with its firstSeenAt and enrichment", async () => {
       const kit = makeKit();
       await importRows(kit, [{ id: A }, { id: B }], T0);
-      await settle(kit, B, {}, { genre: "Technology", summary: "An invented summary." });
+      await settle(kit, B, {}, { genre: "Tech & Apps", summary: "An invented summary." });
       await importRows(kit, [{ id: A }], T1);
       const body = await importRows(kit, [{ id: A }, { id: B }], T2);
       expect(body.summary.added).toBe(1);

@@ -118,7 +118,7 @@ describe("mergeImport: a video already on the list", () => {
 describe("mergeImport: a video that left Watch Later", () => {
   it("moves to the archive unchanged, after the old archive, and is listed in removed in old list order", () => {
     const old = storedVideo("old", { firstSeenAt: "2025-01-01T00:00:00.000Z" });
-    const gone1 = storedVideo("gone1", { genre: "Music", watched: true, position: 1 });
+    const gone1 = storedVideo("gone1", { genre: "Music & Relaxation", watched: true, position: 1 });
     const gone2 = storedVideo("gone2", { position: 3 });
     const stored = libraryOf([gone1, storedVideo("stay", { position: 2 }), gone2], { archive: [old] });
     const result = mergeImport(stored, payloadOf([{ id: "stay" }]), T1);
@@ -136,7 +136,7 @@ describe("mergeImport: a video back from the archive", () => {
       firstSeenAt: "2025-03-03T00:00:00.000Z",
       watched: true,
       hidden: true,
-      genre: "Gaming",
+      genre: "Comedy",
       channelName: "Old name",
       position: 9,
     });
@@ -152,7 +152,7 @@ describe("mergeImport: a video back from the archive", () => {
       firstSeenAt: "2025-03-03T00:00:00.000Z",
       watched: true,
       hidden: true,
-      genre: "Gaming",
+      genre: "Comedy",
     });
     expect(result.library.archive).toEqual([other]);
     expect(result.added.map((v) => v.id)).toEqual(["back"]);
@@ -303,9 +303,9 @@ describe("mergeImport: an id in both the list and the archive (a hand-edited sto
   });
 
   it("lets the list copy's value win when both copies have the field", () => {
-    const stored = libraryOf([storedVideo("a", { genre: "Music", position: 1 })], { archive: [archived] });
+    const stored = libraryOf([storedVideo("a", { genre: "Music & Relaxation", position: 1 })], { archive: [archived] });
     const [video] = mergeImport(stored, payloadOf([]), T1).library.archive ?? [];
-    expect(video).toMatchObject({ genre: "Music", subTopics: ["rome"] });
+    expect(video).toMatchObject({ genre: "Music & Relaxation", subTopics: ["rome"] });
   });
 
   it("leaves the archive and fills the list copy when the video stays on the list", () => {
@@ -326,7 +326,7 @@ describe("mergeImport: an id in both the list and the archive (a hand-edited sto
   });
 
   it("holds an id once even when the archive itself repeats it", () => {
-    const stored = libraryOf([], { archive: [storedVideo("a"), storedVideo("a", { genre: "Music" })] });
+    const stored = libraryOf([], { archive: [storedVideo("a"), storedVideo("a", { genre: "Music & Relaxation" })] });
     expect(mergeImport(stored, payloadOf([{ id: "b" }]), T1).library.archive?.map((v) => v.id)).toEqual(["a"]);
   });
 });

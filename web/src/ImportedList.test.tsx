@@ -46,7 +46,7 @@ describe("controls for a list with no genre, format or upload date", () => {
   });
 
   it("shows the genre controls, not the format ones, when some video has a genre", () => {
-    renderImported([...LIST, storedVideo("fffffffffff", { title: "Classified", genre: "Music" })]);
+    renderImported([...LIST, storedVideo("fffffffffff", { title: "Classified", genre: "Music & Relaxation" })]);
     expect(screen.getByRole("group", { name: "Genre" })).toBeTruthy();
     expect(screen.queryByLabelText("Format")).toBeNull();
     expect(optionsOf("Group by")).toEqual(["none", "genre", "channel", "length"]);

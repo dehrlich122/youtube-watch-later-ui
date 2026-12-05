@@ -83,7 +83,7 @@ describe("validateVideoPatch", () => {
 
   it.each([
     ["not an object", null, ["patch: not an object"]],
-    ["neither field", { genre: "Music" }, ["patch: neither watched nor hidden"]],
+    ["neither field", { genre: "Music & Relaxation" }, ["patch: neither watched nor hidden"]],
     ["a field that is not a boolean", { watched: "yes", hidden: 1 }, ["watched: not true or false", "hidden: not true or false"]],
   ])("refuses %s", (_name, value, reasons) => {
     expect(validateVideoPatch(value)).toEqual({ ok: false, reasons });
@@ -107,7 +107,7 @@ describe("the M3 types", () => {
 
 describe("the M4 types", () => {
   it("adds the labelling state as optional, and counts what waits for labels on every answer that carries a list", () => {
-    const labelled: Video = { id: "aaaaaaaaaa1", title: "Invented", firstSeenAt: "2026-12-05T10:00:00.000Z", watched: false, hidden: false, enrichment: "found", classification: "done", genre: "Music", subTopics: ["Jazz"], format: "Music", energy: "Light", summary: "An invented summary." };
+    const labelled: Video = { id: "aaaaaaaaaa1", title: "Invented", firstSeenAt: "2026-12-05T10:00:00.000Z", watched: false, hidden: false, enrichment: "found", classification: "done", genre: "Music & Relaxation", labelsVersion: 2, subTopics: ["Jazz"], format: "Music", energy: "Light", summary: "An invented summary." };
     const opened: LibraryResponse = { awaitingEnrichment: 0, awaitingClassification: 0 };
     const enriched: EnrichResponse = { handled: 0, remaining: 0, videos: [], awaitingClassification: 1 };
     const imported: Pick<ImportResponse, "awaitingEnrichment" | "awaitingClassification"> = { awaitingEnrichment: 1, awaitingClassification: 0 };

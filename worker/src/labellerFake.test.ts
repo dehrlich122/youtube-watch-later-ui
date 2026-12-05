@@ -27,7 +27,7 @@ function inputs(count: number): LabelInput[] {
 }
 
 const GOOD: VideoLabels = {
-  genre: "Technology",
+  genre: "Tech & Apps",
   subTopics: ["rust", "compilers"],
   format: "Tutorial",
   energy: "Deep",
@@ -152,7 +152,7 @@ describe("scriptedLabeller", () => {
   });
 
   it("gives scripted labels for the ids it was told about, from a map or a record", async () => {
-    const other: VideoLabels = { ...GOOD, genre: "Gaming" };
+    const other: VideoLabels = { ...GOOD, genre: "Kids" };
     for (const labels of [{ v1: GOOD, v9: other }, new Map([["v1", GOOD], ["v9", other]])]) {
       const result = await scriptedLabeller({ labels }).label(inputs(3));
       if (!result.ok) throw new Error("expected an answer");

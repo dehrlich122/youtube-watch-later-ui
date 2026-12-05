@@ -148,7 +148,7 @@ describe("a pass", () => {
       channelName: "A channel",
       channelId: "UCinvented",
       position: 7,
-      genre: "Technology",
+      genre: "Tech & Apps",
       summary: "Invented summary.",
       lengthSeconds: 321,
     });
