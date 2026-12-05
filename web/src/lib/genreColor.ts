@@ -1,4 +1,4 @@
-/** The CSS variable that holds a genre's colour, e.g. "Science & Nature" gives `--genre-science-nature`. */
+/** The CSS variable that holds a genre's colour, e.g. "Tech & Apps" gives `--genre-tech-apps`. */
 export function genreColorVar(genre: string): string {
   return `--genre-${genre
     .toLowerCase()

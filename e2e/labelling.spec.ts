@@ -7,9 +7,19 @@
 // nor the summary is written on it (cards look as the sample's do, docs/M4/M4.md). So "a card's genre" is read as the
 // group it sits in (the list opens grouped by genre) and the block's genre colour; the summary is read from the page's
 // own copy of the list (`wlo.copy`), which holds what the Worker sent.
-import { expect, type Page } from "@playwright/test";
+import { type BrowserContext, expect, type Page } from "@playwright/test";
 import { CLASSIFY_RETRIES } from "../shared/src/api";
-import { cardFor, cards, expectList, FIXTURE_VIDEOS, importFromWatchLater, signedInTest as test, signIn } from "./helpers";
+import { GENRES, LABELS_VERSION } from "../shared/src/video";
+import {
+  cardFor,
+  cards,
+  expectList,
+  FIXTURE_VIDEOS,
+  importFromWatchLater,
+  rewriteStoredList,
+  signedInTest as test,
+  signIn,
+} from "./helpers";
 import {
   type CopiedVideo,
   cardIds,
@@ -267,6 +277,101 @@ test("when the day's limit is used up the app says so without an error or a butt
   await app.reload();
   await expect(labellingLine(app)).toHaveText(DAILY);
   expect(classify.count(), "POST /classify requests in all: the import's and the reload's").toBe(2);
+});
+
+// QA-006 replaced the genre list. An account whose videos were labelled under the old list (stored with no
+// `labelsVersion`, and an old genre name) is labelled again by the ordinary loop when the site is opened.
+const OLD_GENRES = ["Gaming", "Travel", "Cooking", "Science & Nature"];
+
+/** Starts recording every group heading and genre chip the page shows (names only, counts left off), in pages loaded in `context` from now on. */
+async function recordGenreNames(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    const seen = new Set<string>();
+    (window as unknown as { __genreNamesSeen: Set<string> }).__genreNamesSeen = seen;
+    const note = () => {
+      for (const heading of document.querySelectorAll(".section__name")) seen.add(heading.textContent ?? "");
+      for (const chip of document.querySelectorAll("fieldset.chip-row")) {
+        if (chip.querySelector("legend")?.textContent !== "Genre") continue;
+        for (const button of chip.querySelectorAll(".chip")) {
+          const count = button.querySelector(".chip__count")?.textContent ?? "";
+          seen.add((button.textContent ?? "").slice(0, (button.textContent ?? "").length - count.length));
+        }
+      }
+    };
+    new MutationObserver(note).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+}
+
+function genreNamesSeen(app: Page): Promise<string[]> {
+  return app.evaluate(() => [...((window as unknown as { __genreNamesSeen?: Set<string> }).__genreNamesSeen ?? [])]);
+}
+
+/** The `labelsVersion` of each video in the page's copy of the list (the specs' `CopiedVideo` does not carry it). */
+function copiedVersions(app: Page): Promise<Record<string, number | undefined>> {
+  return app.evaluate(() => {
+    const copy = JSON.parse(window.localStorage.getItem("wlo.copy") ?? "null");
+    const videos: { id: string; labelsVersion?: number }[] = copy?.library?.videos ?? [];
+    return Object.fromEntries(videos.map((video) => [video.id, video.labelsVersion]));
+  });
+}
+
+test("QA-006: a list labelled under the old genre list is labelled again when the site is opened, and then left alone", async ({ page, context, account }) => {
+  await recordLabellingLine(context);
+  const classify = watchClassify(context);
+  const app = await importedList(page);
+  await waitForLabelled(app);
+  expect(Object.values(await copiedVersions(app)), "labelled under the current list").toEqual(IDS.map(() => LABELS_VERSION));
+
+  // Put the account into the state the old version of the app left: every video labelled, but with no `labelsVersion`
+  // and a genre that is not on the list any more. The Worker is running; it reads the new list on the next request.
+  await rewriteStoredList(account, (videos) => {
+    videos.forEach((video, index) => {
+      video.labelsVersion = undefined;
+      video.genre = OLD_GENRES[index % OLD_GENRES.length];
+    });
+  });
+  for (const name of OLD_GENRES) expect(GENRES as readonly string[]).not.toContain(name);
+
+  // Open the site again, recording every heading and chip it shows from the first paint.
+  await recordGenreNames(context);
+  const before = classify.count();
+  await app.reload();
+  await expect(cards(app)).toHaveCount(IDS.length);
+  // The page first shows its own copy (labelled under the current list), so wait for the app to ask for labels: that is
+  // the Worker's list, with the old state, having arrived. Then wait for the labels to be current again.
+  await expect.poll(() => classify.count() - before, { message: "POST /classify requests after the reload", timeout: 30_000 }).toBeGreaterThan(0);
+  await expect
+    .poll(async () => Object.values(await copiedVersions(app)).every((version) => version === LABELS_VERSION), { timeout: 30_000 })
+    .toBe(true);
+  await expect(labellingLine(app)).toHaveText("");
+
+  // It said "Labelling: n of 12" while it ran, and never showed an old genre name, as a heading or as a chip.
+  const said = await labellingWordsSeen(app);
+  expect(said.length).toBeGreaterThan(0);
+  for (const words of said) expect(words).toMatch(/^Labelling: [\d,]+ of 12$/);
+  const names = await genreNamesSeen(app);
+  expect(names.length, "the recorder saw the page's headings and chips").toBeGreaterThan(0);
+  for (const name of OLD_GENRES) expect(names).not.toContain(name);
+
+  // Now every card sits under a heading from the current list, and each video has the current version.
+  const groups = await groupsOnPage(app);
+  expect(groups.map((group) => group.count).reduce((sum, count) => sum + count, 0)).toBe(IDS.length);
+  for (const group of groups) expect(GENRES as readonly string[], "a heading is a genre of the current list").toContain(group.label);
+  const videos = await copiedVideos(app);
+  expect(videos).toHaveLength(IDS.length);
+  for (const video of videos) {
+    expect(video.classification, video.id).toBe("done");
+    expect(GENRES as readonly string[], video.id).toContain(video.genre);
+    expect(groups.find((group) => group.ids.includes(video.id))?.label, video.id).toBe(video.genre);
+  }
+
+  // Opening it once more asks for nothing.
+  const labelled = classify.count();
+  await app.reload();
+  await expect(cards(app)).toHaveCount(IDS.length);
+  await settle(app);
+  expect(classify.count() - labelled, "POST /classify requests after the second reload").toBe(0);
+  await expect(labellingLine(app)).toHaveText("");
 });
 
 // The busy answer is followed after the delay it gives, but the app starts passes at least CLASSIFY_PASS_GAP_SECONDS
