@@ -173,7 +173,7 @@ Three things that make a check or a prompt misleading *(found 2026-11-30)*:
   a variable (`$TEMP`) for the owner's approval. Pipe it: `npm run check 2>&1 | tail -5; echo "exit=${PIPESTATUS[0]}"`.
   Only the session scratchpad folder, written as a literal path, passes.
 
-- **The end-to-end run uses fixed ports (4317, 4318)** *(found 2026-11-30)*. Two worktrees running
+- **The end-to-end run uses fixed ports (4317 to 4321 since M3)** *(found 2026-11-30)*. Two worktrees running
   `npm run check` at the same moment collide, and the later one fails at the `e2e` step with "already used". That
   is not the package's fault: the orchestrator's check on the merged tree decides. Briefs for packages that run
   side by side say so.

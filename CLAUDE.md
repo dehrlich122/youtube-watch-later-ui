@@ -27,7 +27,7 @@ npm run e2e                 # Playwright (Chromium) on the built site; run `npm 
 ```
 
 Two folders are not workspaces but are covered by every check: `e2e/` (the Playwright suite, its config and the
-static server it starts on ports 4317 and 4318) and `bookmarklet/fixtures/` (a hand-made Watch Later page with
+servers it starts on ports 4317 to 4321: two builds of the site, the fixture, a local Worker and a stand-in for Google and YouTube) and `bookmarklet/fixtures/` (a hand-made Watch Later page with
 YouTube's real structure and invented videos, and `loadFixture` for jsdom tests).
 
 ## Definition of done
