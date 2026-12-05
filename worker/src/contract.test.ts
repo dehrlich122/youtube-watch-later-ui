@@ -1,13 +1,12 @@
 // The M3-0 contract of the Worker: every function the packages after it fill in exists with its final name, and every
 // constant nothing calls yet has its settled value. Importing them here is also what keeps `knip` quiet about them
 // until their packages use them (no file or folder is on knip's ignore list). Behaviour tests live beside each module.
-import { API_ROUTES, CLASSIFY_RETRIES, type ClassifyResponse } from "shared";
+import { API_ROUTES, CLASSIFY_RETRIES } from "shared";
 import { describe, expect, it } from "vitest";
 import * as auth from "./auth";
 import type { CredentialCheck, CredentialRefusal, GoogleConfig } from "./auth";
 import * as classify from "./classify";
 import * as cors from "./cors";
-import type { AccountContext } from "./deps";
 import * as enrich from "./enrich";
 import { DEFAULT_GEMINI_API_BASE, DEFAULT_GEMINI_MODEL } from "./env";
 import * as labeller from "./labeller";
@@ -52,15 +51,10 @@ describe("the stubs the next packages fill in", () => {
     expect(youtube.YOUTUBE_FIELDS).not.toContain("thumbnails");
   });
 
-  it("M4-1a (labelling): the route, the stub and the labeller's names and numbers", async () => {
+  it("M4-1a (labelling): the route and the labeller's names and numbers", () => {
     expect(API_ROUTES.classify).toEqual({ method: "POST", path: "/classify" });
     expect(typeof classify.handleClassify).toBe("function");
-    const ctx = { request: new Request("https://worker.example.com/classify", { method: "POST" }), email: "a@example.com", params: {} } as AccountContext;
-    const response = await classify.handleClassify(ctx);
-    expect(response.status).toBe(200);
-    // The stub answers that nothing is left to do, in the final shape of `ClassifyResponse`.
-    const stub: ClassifyResponse = { handled: 0, remaining: 0, videos: [], next: { action: "finished" } };
-    expect(await response.json()).toEqual(stub);
+    // The pass itself (its answers and its writes) is tested in classify.test.ts.
 
     expect(labeller.VIDEOS_PER_LABEL_CALL).toBe(100);
     expect(labeller.DESCRIPTION_CHARS).toBe(500);
