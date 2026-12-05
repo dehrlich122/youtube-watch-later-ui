@@ -159,6 +159,21 @@ async function removeRow(page: Page, id: string): Promise<void> {
   }, id);
 }
 
+/**
+ * Gives one row another video id, in every link of the row (what the bookmarklet reads), as if the list held that
+ * video instead. The stand-in answers differently for some ids (`standin.mjs`), and a rename keeps that to this test.
+ */
+async function renameRow(page: Page, id: string, to: string): Promise<void> {
+  await page.evaluate(
+    ([from, next]) => {
+      for (const link of document.querySelectorAll(`a[href*="v=${from}&"]`)) {
+        link.setAttribute("href", (link.getAttribute("href") ?? "").replace(`v=${from}&`, `v=${next}&`));
+      }
+    },
+    [id, to],
+  );
+}
+
 /** The bookmarklet as the script a bookmark would run: the e2e build's link, without `javascript:` and decoded. */
 async function bookmarkletScript(): Promise<string> {
   const link = await readFile(fileURLToPath(new URL("../bookmarklet/dist/bookmarklet.e2e.txt", import.meta.url)), "utf8");
@@ -213,12 +228,16 @@ export async function waitForImported(app: Page): Promise<void> {
 }
 
 /**
- * Opens Watch Later (without the video `without`, when given), runs the bookmarklet and waits until the app tab has
- * the list; returns that tab.
+ * Opens Watch Later (without the video `without`, and with the video `rename[0]` under the id `rename[1]`, when
+ * given), runs the bookmarklet and waits until the app tab has the list; returns that tab.
  */
-export async function importFromWatchLater(page: Page, options: { pageSize?: number; without?: string } = {}): Promise<Page> {
+export async function importFromWatchLater(
+  page: Page,
+  options: { pageSize?: number; without?: string; rename?: [from: string, to: string] } = {},
+): Promise<Page> {
   await openWatchLater(page, options.pageSize);
   if (options.without !== undefined) await removeRow(page, options.without);
+  if (options.rename !== undefined) await renameRow(page, ...options.rename);
   const app = await runBookmarklet(page);
   await waitForImported(app);
   return app;
