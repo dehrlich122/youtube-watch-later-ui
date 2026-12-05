@@ -2,9 +2,8 @@
 // another tab's write (the bookmarklet opens a new tab, so the tab that was already open must follow it). All the
 // work is in receiveImport.ts and storage.ts; this keeps what they say in state.
 import { useCallback, useEffect, useState } from "react";
-import type { Library } from "shared";
-import type { ImportVia } from "./import";
-import { clearImportLog, emptyImportLog, IMPORT_LOG_STORAGE_KEY, type ImportLog, loadImportLog } from "./importLog";
+import { emptyImportLog, type ImportLog, type ImportVia, type Library } from "shared";
+import { clearImportLog, IMPORT_LOG_STORAGE_KEY, loadImportLog } from "./importLog";
 import { type ReceiveOutcome, receiveImport, receivePastedText } from "./receiveImport";
 import { forgetLibrary, type KeyValueStore, LIBRARY_STORAGE_KEY, loadLibrary } from "./storage";
 

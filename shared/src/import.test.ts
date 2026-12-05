@@ -1,7 +1,7 @@
-import type { Video } from "shared";
 import { describe, expect, it } from "vitest";
 import { mergeImport } from "./import";
 import { deepFreeze, libraryOf, payloadOf, storedVideo, T0, T1, T2 } from "./importTestBuilders";
+import type { Video } from "./video";
 
 describe("mergeImport: a first import", () => {
   it("adds everything with firstSeenAt = importedAt, unwatched and visible, when nothing is stored", () => {
