@@ -156,6 +156,40 @@ Then the merge of PR #3, which is the owner's.
 **QA2 result:** passed. "It's all working for her" *(Owner, 2026-12-05)*: the second account signs in and works.
 No findings.
 
+## Session 7 — 2026-12-05 · M4 Gemini labels each video (`m4-genres`, `45111df`) · QA1
+
+The list is "Hand-test list for QA1" in `docs/M4/M4.md`, tested on the published site against the deployed
+Worker, on her real list (1,743 videos, all labelled "done", none skipped) and the owner's.
+
+**QA1 result:** "went through everything it's working" *(Owner, 2026-12-05)*. The labelling pass ran on the live
+Worker without the CPU error the spec warned of. One finding, QA-006.
+
+### QA-006 · The genre list does not fit her list · Open
+
+- **Area:** the genre list (`shared/src/video.ts` `GENRES`), the labelling instruction, the stored labels.
+- **Observed:** the 20 genres were chosen for the sample. On her list "Travel" (313) mixed place documentaries with
+  day-in-the-life vlogs from abroad; "Personal Development" (304) mixed productivity, philosophy, psychology and
+  law of attraction; about 125 urban-planning videos were spread over Science, Politics, History and Travel;
+  German lessons fell in "Other", "How-to" and "Science"; painting tutorials sat in "DIY & Crafts". Gaming (3),
+  Sports (2) and Home & Garden (12) were nearly empty. (Read from her stored list with the owner's leave; the
+  list itself is kept out of the repository.)
+- **Wanted:** this list, agreed with her through the owner *(Owner, 2026-12-05)*, and every stored video labelled
+  again against it:
+  Productivity & Planning · Psychology & Mental Health · Philosophy · Mindset & Manifestation · German Learning ·
+  Daily Life & Vlogs · Travel & Places · Cities & Urban Planning · History · Art, Books & Culture ·
+  Painting & Drawing · Food & Cooking · Health & Fitness · Money & Finance · Math & Data · Tech & Apps · Comedy ·
+  News & Society · Music & Relaxation · Film & TV · Kids · Other.
+- **Notes:** the owner's calls *(Owner, 2026-12-05)*:
+  - "Just Philosophy is fine, no need for stoicism specifically."
+  - Mindset & Manifestation stays apart from Psychology, and Math & Data from Money & Finance.
+  - "German Learning" is videos that teach German only; a video in German about something else goes by its subject.
+  - Kids gets a genre.
+  - One list for every account. His own gaming videos go to "Other": "this isn't really for me".
+  - Not asked for, offered: a language filter (Hebrew, Russian, German, English) beside the genres, from the
+    language YouTube gives. A later milestone if wanted.
+  - The other QA1 questions (the summary on cards, a second try for skipped videos, the format list, how often a
+    label is wrong) got no remark; they stay as the spec has them. No video on her list was skipped.
+
 <!-- One section per QA round:
 
 ## Session 1 — YYYY-MM-DD · M1 <title> (`<branch>`)
