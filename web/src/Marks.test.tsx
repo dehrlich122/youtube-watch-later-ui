@@ -2,23 +2,30 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "./App";
-import { gate, libraryOf, storedVideo, type WorkerKey, type WorkerStep, worker } from "./lib/importTestBuilders";
+import { gate, libraryOf, storedVideo, type WorkerAnswer, type WorkerKey, type WorkerStep, worker } from "./lib/importTestBuilders";
 import { saveSession } from "./lib/session";
 import { memoryStore } from "./lib/storage";
 
 const EMAIL = "someone@example.com";
 const A = storedVideo("aaaaaaaaaaa", { title: "My own talk", lengthSeconds: 600 });
 const B = storedVideo("bbbbbbbbbbb", { title: "Another talk", lengthSeconds: 900 });
-const LIST: WorkerStep = { body: { library: libraryOf([A, B]), awaitingEnrichment: 0 } };
+const LIST: WorkerAnswer = { body: { library: libraryOf([A, B]), awaitingEnrichment: 0 } };
 const saved = (video: object): { body: unknown } => ({ body: video });
 const refused: WorkerStep = { status: 500, body: { code: "internal", message: "Something went wrong on the server." } };
 
 beforeEach(() => window.history.replaceState(null, "", "/"));
 
-function startApp(script: Partial<Record<WorkerKey, WorkerStep[]>>, options: { signedOut?: boolean } = {}) {
+function startApp(script: Partial<Record<WorkerKey, WorkerStep[]>>, options: { signedOut?: boolean; listWaitsFor?: Promise<void> } = {}) {
   const store = memoryStore();
   if (!options.signedOut) saveSession(store, { sessionToken: "tok-1", expiresAt: "2999-01-01T00:00:00.000Z", email: EMAIL });
-  const server = worker({ "GET /library": [LIST], ...script });
+  const { listWaitsFor } = options;
+  const list: WorkerStep = listWaitsFor
+    ? async () => {
+        await listWaitsFor;
+        return LIST;
+      }
+    : LIST;
+  const server = worker({ "GET /library": [list], ...script });
   render(<App store={store} workerUrl="https://worker.example.com" googleClientId="client.example.com" fetchFn={server.fake} loadGoogle={() => new Promise(() => undefined)} />);
   return server;
 }
@@ -26,6 +33,33 @@ function startApp(script: Partial<Record<WorkerKey, WorkerStep[]>>, options: { s
 const totals = () => document.querySelector(".header__totals")?.textContent ?? "";
 const markLine = () => document.querySelectorAll(".sync-line")[1] as HTMLElement;
 const patches = (server: ReturnType<typeof worker>) => server.calls.filter((call) => call.key.startsWith("PATCH"));
+
+/**
+ * Presses a card's button in the same instant the list is drawn: from an observer, which runs right after React's
+ * commit and before its passive effects, so the page's first effects run after the press. The opening `GET /library`
+ * is held until then. (A person cannot be that quick, but a loaded machine and a test's `findBy` can.)
+ */
+async function pressAsListAppears(hold: ReturnType<typeof gate>, name: string, init: { detail?: number }) {
+  const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const wasActing = environment.IS_REACT_ACT_ENVIRONMENT;
+  environment.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    const pressed = new Promise<void>((resolve) => {
+      const watch = new MutationObserver(() => {
+        const button = screen.queryByRole("button", { name });
+        if (!button) return;
+        watch.disconnect();
+        fireEvent.click(button, init);
+        resolve();
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+    });
+    hold.open();
+    await pressed;
+  } finally {
+    environment.IS_REACT_ACT_ENVIRONMENT = wasActing;
+  }
+}
 
 describe("the buttons", () => {
   it("each card has 'Watched' and 'Hide' after its link, named by the video, in tab order", async () => {
@@ -139,6 +173,15 @@ describe("the line", () => {
     expect(screen.getByText("My own talk", { selector: "h3" })).toBeTruthy();
   });
 
+  it("a press the instant the list appears is not wiped when the page's effects run", async () => {
+    const hold = gate();
+    const server = startApp({ "PATCH /video/aaaaaaaaaaa": [refused] }, { listWaitsFor: hold.opened });
+    await pressAsListAppears(hold, "Mark watched: My own talk", {});
+    await waitFor(() => expect(markLine().textContent).toContain("That change was not saved. Something went wrong on the server."));
+    expect(patches(server)).toHaveLength(1);
+    expect(screen.getByText("My own talk", { selector: "h3" })).toBeTruthy();
+  });
+
   it("signing out clears it", async () => {
     const hold = gate();
     startApp({ "PATCH /video/aaaaaaaaaaa": [async () => (await hold.opened, saved({ ...A, watched: true }))] });
@@ -151,6 +194,13 @@ describe("the line", () => {
 });
 
 describe("focus", () => {
+  it("a keyboard press the instant the list appears still moves it to 'Undo'", async () => {
+    const hold = gate();
+    startApp({ "PATCH /video/aaaaaaaaaaa": [saved({ ...A, watched: true })] }, { listWaitsFor: hold.opened });
+    await pressAsListAppears(hold, "Mark watched: My own talk", { detail: 0 });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Undo" })));
+  });
+
   it("after a keyboard press moves to 'Undo'; after a pointer click it stays put", async () => {
     startApp({ "PATCH /video/aaaaaaaaaaa": [saved({ ...A, watched: true })], "PATCH /video/bbbbbbbbbbb": [saved({ ...B, hidden: true })] });
     fireEvent.click(await screen.findByRole("button", { name: "Mark watched: My own talk" }), { detail: 0 });
