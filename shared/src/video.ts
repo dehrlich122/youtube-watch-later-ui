@@ -1,5 +1,5 @@
 // The video record that the bookmarklet, the Worker and the site all read (docs/PLAN.md).
-// Plain types and constant lists only: this module is imported by all three workspaces, so it may use
+// Plain types, constant lists and one pure predicate: this module is imported by all three workspaces, so it may use
 // neither DOM, Node nor Workers APIs.
 
 /** The fixed genre list used for the sample data (M1 spec, decision 4). The real list is decided in M3. */
@@ -92,6 +92,17 @@ export interface Video {
    * (`IMPORTED_FIELDS`) and keeps every other field, so this one survives the next import.
    */
   enrichment?: "found" | "not-found";
+  /**
+   * Whether the Worker has labelled the video (M4): "done" when the labeller answered for it with labels on the lists
+   * (`genre`, `subTopics`, `format`, `energy` and `summary` are then set), "failed" when a call that answered left it
+   * out or gave it a label off the lists (the labels stay absent and it is never sent again, so a pass always makes
+   * progress, as "not-found" does for details). Absent means waiting, or never to be sent: only a video with
+   * `enrichment` "found" and no `classification` waits (`isAwaitingClassification`); one YouTube does not know is
+   * never sent. A call that does not answer at all (the labeller busy, or a per-minute or daily limit reached) sets
+   * neither value: the videos stay waiting for a later pass, because that is not a failure of the videos. A video is
+   * labelled once; like `enrichment`, the field survives every later import.
+   */
+  classification?: "done" | "failed";
   /** Place in Watch Later, from 1, as of the last import. Absent on sample data. */
   position?: number;
   /** A private or deleted video still on Watch Later: kept, but left out of every view. Absent means available. */
@@ -123,6 +134,14 @@ export type ClassifiedVideo = Video &
       | "viewCount"
     >
   >;
+
+/**
+ * Whether `video` waits for labels (M4): YouTube found it (`enrichment` "found") and it has no `classification` yet.
+ * The one rule for the Worker's pass, its counts (`awaitingClassification`) and the app.
+ */
+export function isAwaitingClassification(video: Video): boolean {
+  return video.enrichment === "found" && video.classification === undefined;
+}
 
 /** Everything the app knows about one person's backlog. */
 export interface Library {

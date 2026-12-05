@@ -60,7 +60,7 @@
 // - An import against an enrichment pass: the later list write wins; videos the pass settled may go back to waiting
 //   and are fetched again by the next pass (their details are kept). Nothing the user did is lost.
 // - Two writes to one key within a second are refused by KV ("429"); the KV store waits a second and tries once more.
-import type { ImportLog, Library, LibraryResponse, Video, YouTubeDetails } from "shared";
+import { type ImportLog, isAwaitingClassification, type Library, type LibraryResponse, type Video, type YouTubeDetails } from "shared";
 
 /** A library as stored without its archive: what every route but `POST /import` reads and writes. */
 export interface StoredList {
@@ -118,10 +118,14 @@ export interface AccountStore {
 
 /** The `GET /library` body for a stored list: what `libraryResponseText` serialises. */
 export function libraryResponseOf(list: StoredList | null): LibraryResponse {
-  if (list === null) return { awaitingEnrichment: 0 };
+  if (list === null) return { awaitingEnrichment: 0, awaitingClassification: 0 };
   const library: Library = { videos: list.videos, updatedAt: list.updatedAt };
   if (list.lastImportedAt !== undefined) library.lastImportedAt = list.lastImportedAt;
-  return { library, awaitingEnrichment: list.videos.filter((video) => video.enrichment === undefined).length };
+  return {
+    library,
+    awaitingEnrichment: list.videos.filter((video) => video.enrichment === undefined).length,
+    awaitingClassification: list.videos.filter(isAwaitingClassification).length,
+  };
 }
 
 /** `list` with each marked video's `watched` and `hidden` taken from `marks`; the input is not changed. */
