@@ -14,6 +14,7 @@ import { payloadOf, type Row, T0, T1, T2 } from "../../shared/src/importTestBuil
 import type { AccountContext, Deps } from "./deps";
 import type { Env } from "./env";
 import { KvFake } from "./kvFake";
+import { scriptedLabeller } from "./labellerFake";
 import { handleImport, handleLibrary, handleVideoPatch } from "./library";
 import { createMemoryStores, openMemoryStore } from "./storeMemory";
 import { openKvStore } from "./storeKv";
@@ -37,6 +38,7 @@ function kitOf(openStore: Deps["openStore"], kv: KvFake | null): Kit {
     now: () => new Date(clock.at),
     openStore,
     youtube: scriptedYouTube({}),
+    labeller: scriptedLabeller({}),
     fetcher: () => Promise.reject(new Error("no network in tests")),
   };
   return { deps, clock, kv };
@@ -104,7 +106,7 @@ describe.each([
     const response = await handleLibrary(ctxOf(makeKit(), undefined));
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toContain("application/json");
-    expect(await response.text()).toBe('{"awaitingEnrichment":0}');
+    expect(await response.text()).toBe('{"awaitingEnrichment":0,"awaitingClassification":0}');
   });
 
   describe("POST /import", () => {
@@ -121,7 +123,7 @@ describe.each([
       expect(Object.keys(body.library)).not.toContain("archive");
       expect(Object.keys(body)).not.toContain("archive");
 
-      expect(await libraryOf(kit)).toEqual({ library: body.library, awaitingEnrichment: 3 });
+      expect(await libraryOf(kit)).toEqual({ library: body.library, awaitingEnrichment: 3, awaitingClassification: 0 });
       const entries = await logOf(kit);
       expect(entries).toHaveLength(1);
       expect(entries[0]).toMatchObject({ kind: "full", importedAt: T0, via: "tab", summary: body.summary });
@@ -159,7 +161,7 @@ describe.each([
         expect(error.reasons?.length).toBeGreaterThan(0);
         if (body === bad && !expected.ok) expect(error.reasons).toEqual(expected.reasons);
       }
-      expect(await libraryOf(kit)).toEqual({ awaitingEnrichment: 0 });
+      expect(await libraryOf(kit)).toEqual({ awaitingEnrichment: 0, awaitingClassification: 0 });
       expect(await logOf(kit)).toEqual([]);
     });
 
@@ -197,6 +199,17 @@ describe.each([
       });
       expect(await (await kit.deps.openStore(ALICE)).loadArchive()).toEqual([]);
       expect(body.awaitingEnrichment).toBe(1);
+    });
+
+    it("counts the videos already waiting for labels, in the import and in GET /library", async () => {
+      const kit = makeKit();
+      await importRows(kit, [{ id: A }, { id: B }, { id: C }], T0);
+      await settle(kit, A, {});
+      await settle(kit, B, {}, { classification: "done" });
+      const body = await importRows(kit, [{ id: A }, { id: B }, { id: C }, { id: D }], T1);
+      expect(body.awaitingEnrichment).toBe(2);
+      expect(body.awaitingClassification).toBe(1);
+      expect((await libraryOf(kit)).awaitingClassification).toBe(1);
     });
 
     describe("a length YouTube gave and the page's row lacks", () => {
@@ -315,7 +328,7 @@ describe.each([
     await importRows(kit, [{ id: A }, { id: B }], T0, ALICE);
     await patch(kit, A, { watched: true }, ALICE);
 
-    expect(await libraryOf(kit, BOB)).toEqual({ awaitingEnrichment: 0 });
+    expect(await libraryOf(kit, BOB)).toEqual({ awaitingEnrichment: 0, awaitingClassification: 0 });
     expect((await patch(kit, A, { hidden: true }, BOB)).status).toBe(404);
     expect(await logOf(kit, BOB)).toEqual([]);
 

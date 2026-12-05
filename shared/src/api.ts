@@ -29,6 +29,8 @@ export const API_ROUTES = {
   import: { method: "POST", path: "/import" },
   /** One enrichment pass. No body. Gives `EnrichResponse`. */
   enrich: { method: "POST", path: "/enrich" },
+  /** One labelling pass (M4). No body. Gives `ClassifyResponse`. */
+  classify: { method: "POST", path: "/classify" },
   /** Mark one video watched or hidden, or undo it. Takes `VideoPatch`, gives `VideoPatchResponse`. */
   video: { method: "PATCH", path: "/video/:id" },
   /** The account's import log. Gives `LogResponse`. */
@@ -86,6 +88,12 @@ export interface LibraryResponse {
   library?: Library;
   /** Videos on the list without `enrichment`: what `POST /enrich` still has to fetch. 0 when `library` is absent. */
   awaitingEnrichment: number;
+  /**
+   * Videos on the list waiting for labels (`isAwaitingClassification`: `enrichment` "found", no `classification`):
+   * what `POST /classify` still has to label. 0 when `library` is absent. On opening, the app starts labelling when
+   * this is above 0 (after details, when `awaitingEnrichment` is above 0 too).
+   */
+  awaitingClassification: number;
 }
 
 /** `POST /import`. The app validates the payload before sending; the Worker validates it again (`validateImportRequest`). */
@@ -110,6 +118,8 @@ export interface ImportResponse {
   first: boolean;
   /** As in `LibraryResponse`. */
   awaitingEnrichment: number;
+  /** As in `LibraryResponse`: what is already waiting, before the new videos' details are fetched. */
+  awaitingClassification: number;
 }
 
 /**
@@ -130,6 +140,64 @@ export interface EnrichResponse {
   remaining: number;
   /** Every video this pass changed, as now stored, in list order; the app swaps each in by id. */
   videos: Video[];
+  /**
+   * As in `LibraryResponse`, after this pass: the videos it found join the count. When `remaining` reaches 0 the app
+   * runs `POST /classify` while this is above 0.
+   */
+  awaitingClassification: number;
+}
+
+/** At least this long between the starts of two `POST /classify` passes (`ClassifyResponse`). */
+export const CLASSIFY_PASS_GAP_SECONDS = 5;
+
+/** How many times the app retries a pass the labeller was too busy for (`retry`, `busy`) before it stops. */
+export const CLASSIFY_BUSY_RETRIES = 3;
+
+/**
+ * What the app does after a `POST /classify` pass (`ClassifyResponse.next`). Exactly one of:
+ * - `more`: the pass labelled videos and more wait. Ask again, no sooner than `CLASSIFY_PASS_GAP_SECONDS` after
+ *   this pass started.
+ * - `finished`: nothing waits (`remaining` is 0). Stop.
+ * - `retry`: the labeller did not answer this pass and nothing was changed; ask again after `afterSeconds` (always
+ *   given, whole seconds, above 0). `busy`: the labeller is overloaded (a 503; its own delay, else 30 s). The app
+ *   retries a run of `busy` passes at most `CLASSIFY_BUSY_RETRIES` times, then stops and says labelling continues
+ *   later. `minute-limit`: the per-minute limit was reached (the delay given, else 60 s); waiting it out is enough,
+ *   so these retries are not counted.
+ * - `daily-limit`: the day's limit of calls is used up and nothing was changed. Stop and say labelling continues
+ *   tomorrow (the day resets at midnight Pacific time); the next opening of the app on any later day picks it up.
+ *   This is not an error to the user.
+ */
+export type ClassifyNext =
+  | { action: "more" }
+  | { action: "finished" }
+  | { action: "retry"; reason: "busy" | "minute-limit"; afterSeconds: number }
+  | { action: "daily-limit" };
+
+/**
+ * `POST /classify` on success: one labelling pass, which sends at most one call of up to 100 waiting videos
+ * (`isAwaitingClassification`, in list order) to the labeller, with each video's title, channel, YouTube category,
+ * tags and the first 500 characters of its description. Each video the labeller answered for gets
+ * `classification` "done" with `genre`, `subTopics`, `format`, `energy` and `summary`; each it left out, or gave a
+ * label off the lists, gets "failed". A pass the labeller did not answer (`retry`, `daily-limit`) changes nothing:
+ * its videos stay waiting, never "failed".
+ *
+ * The app's loop: after enrichment ends with `awaitingClassification` above 0, or on opening with it above 0 (and
+ * nothing waiting for details), call `POST /classify`; replace each of `videos` in its copy by id; show
+ * "Labelling: <done> of <total>"; then do what `next` says. One pass at a time: the next is asked for only when the
+ * last has answered, and never sooner than `CLASSIFY_PASS_GAP_SECONDS` after the last one started (this keeps the
+ * free limit of 15 calls a minute; two devices labelling at once stay under it). Stop at the first error (show it;
+ * retrying is the user's choice). A `more` with `handled` 0 is an error to show (the Worker is making no progress),
+ * never a reason to loop for ever. The Worker answers `handled` 0, `remaining` 0 and `finished` when nothing waits.
+ */
+export interface ClassifyResponse {
+  /** Videos this pass settled ("done" or "failed"). 0 for `retry` and `daily-limit`. */
+  handled: number;
+  /** Videos on the list still waiting for labels after this pass. */
+  remaining: number;
+  /** Every video this pass changed, as now stored, in list order; the app swaps each in by id. Empty when none. */
+  videos: Video[];
+  /** What the app does next. */
+  next: ClassifyNext;
 }
 
 /**
@@ -159,6 +227,7 @@ export const API_ERROR_CODES = [
   "not-found",
   "rate-limited",
   "youtube-unavailable",
+  "labelling-unavailable",
   "internal",
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -177,6 +246,12 @@ export const API_ERROR_STATUS = {
   "rate-limited": 429,
   /** YouTube could not be reached, failed, or its daily quota is used up; the message says which. Nothing was changed. */
   "youtube-unavailable": 503,
+  /**
+   * `POST /classify` only: the labeller refused the pass in a way waiting will not fix (a refused request or key, a
+   * region it does not serve, an answer that is not what was asked for); the message says so in plain words. Nothing
+   * was changed and the videos still wait. Busy and limits are not errors: they are `ClassifyResponse.next`.
+   */
+  "labelling-unavailable": 503,
   /** Anything else that went wrong on the Worker. */
   internal: 500,
 } as const satisfies Record<ApiErrorCode, number>;

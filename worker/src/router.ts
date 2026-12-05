@@ -14,6 +14,7 @@ import { API_ROUTES, type ApiRoute, type HealthResponse, SESSION_HEADER } from "
 import { handleAuth, isAllowedEmail } from "./auth";
 import { corsHeaders } from "./cors";
 import type { AccountContext, Deps, RequestContext } from "./deps";
+import { handleClassify } from "./classify";
 import { handleEnrich } from "./enrich";
 import { errorResponse, jsonResponse } from "./errors";
 import { handleImport, handleLibrary, handleVideoPatch } from "./library";
@@ -44,6 +45,7 @@ export const HANDLERS: Handlers = {
   library: handleLibrary,
   import: handleImport,
   enrich: handleEnrich,
+  classify: handleClassify,
   video: handleVideoPatch,
   log: handleLog,
 };

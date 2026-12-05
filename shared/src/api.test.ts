@@ -9,6 +9,10 @@ import {
   type ApiRoute,
   type AuthRequest,
   type AuthResponse,
+  CLASSIFY_BUSY_RETRIES,
+  CLASSIFY_PASS_GAP_SECONDS,
+  type ClassifyNext,
+  type ClassifyResponse,
   type EnrichResponse,
   type HealthResponse,
   type ImportResponse,
@@ -33,6 +37,7 @@ describe("the routes", () => {
       library: "GET /library",
       import: "POST /import",
       enrich: "POST /enrich",
+      classify: "POST /classify",
       video: "PATCH /video/:id",
       log: "GET /log",
     } satisfies Record<ApiRoute, string>);
@@ -49,7 +54,7 @@ describe("the error codes", () => {
     expect(Object.keys(API_ERROR_STATUS).sort()).toEqual([...API_ERROR_CODES].sort());
     expect(new Set(API_ERROR_CODES).size).toBe(API_ERROR_CODES.length);
     for (const code of API_ERROR_CODES) expect(API_ERROR_STATUS[code]).toBeGreaterThanOrEqual(400);
-    expect(API_ERROR_STATUS).toMatchObject({ unauthenticated: 401, "not-allowed": 403, "invalid-request": 400, "not-found": 404, "rate-limited": 429, "youtube-unavailable": 503, internal: 500 });
+    expect(API_ERROR_STATUS).toMatchObject({ unauthenticated: 401, "not-allowed": 403, "invalid-request": 400, "not-found": 404, "rate-limited": 429, "youtube-unavailable": 503, "labelling-unavailable": 503, internal: 500 });
   });
 });
 
@@ -95,7 +100,31 @@ describe("the M3 types", () => {
   });
 
   it("declares every request and response shape", () => {
-    const types: [ApiError, AuthRequest, AuthResponse, EnrichResponse, HealthResponse, ImportResponse, LibraryResponse, LogResponse, VideoPatchResponse, YouTubeDetails] | null = null;
+    const types: [ApiError, AuthRequest, AuthResponse, ClassifyResponse, EnrichResponse, HealthResponse, ImportResponse, LibraryResponse, LogResponse, VideoPatchResponse, YouTubeDetails] | null = null;
     expect(types).toBeNull();
+  });
+});
+
+describe("the M4 types", () => {
+  it("adds the labelling state as optional, and counts what waits for labels on every answer that carries a list", () => {
+    const labelled: Video = { id: "aaaaaaaaaa1", title: "Invented", firstSeenAt: "2026-12-05T10:00:00.000Z", watched: false, hidden: false, enrichment: "found", classification: "done", genre: "Music", subTopics: ["Jazz"], format: "Music", energy: "Light", summary: "An invented summary." };
+    const opened: LibraryResponse = { awaitingEnrichment: 0, awaitingClassification: 0 };
+    const enriched: EnrichResponse = { handled: 0, remaining: 0, videos: [], awaitingClassification: 1 };
+    const imported: Pick<ImportResponse, "awaitingEnrichment" | "awaitingClassification"> = { awaitingEnrichment: 1, awaitingClassification: 0 };
+    expect([labelled.classification, opened.awaitingClassification, enriched.awaitingClassification, imported.awaitingClassification]).toEqual(["done", 0, 1, 0]);
+  });
+
+  it("gives the app's loop exactly four things to do after a pass, and its pacing", () => {
+    const nexts: ClassifyNext[] = [
+      { action: "more" },
+      { action: "finished" },
+      { action: "retry", reason: "busy", afterSeconds: 30 },
+      { action: "retry", reason: "minute-limit", afterSeconds: 60 },
+      { action: "daily-limit" },
+    ];
+    const pass: ClassifyResponse = { handled: 0, remaining: 3, videos: [], next: nexts[4] };
+    expect(new Set(nexts.map((next) => next.action))).toEqual(new Set(["more", "finished", "retry", "daily-limit"]));
+    expect(pass.next).toEqual({ action: "daily-limit" });
+    expect([CLASSIFY_PASS_GAP_SECONDS, CLASSIFY_BUSY_RETRIES]).toEqual([5, 3]);
   });
 });
