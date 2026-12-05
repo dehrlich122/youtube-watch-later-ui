@@ -4,9 +4,9 @@ import { genreColorVar } from "./genreColor";
 
 describe("genreColorVar", () => {
   it("turns runs of other characters into one hyphen", () => {
-    expect(genreColorVar("Science & Nature")).toBe("--genre-science-nature");
-    expect(genreColorVar("How-to")).toBe("--genre-how-to");
-    expect(genreColorVar("Music")).toBe("--genre-music");
+    expect(genreColorVar("Art, Books & Culture")).toBe("--genre-art-books-culture");
+    expect(genreColorVar("Film & TV")).toBe("--genre-film-tv");
+    expect(genreColorVar("Tech & Apps")).toBe("--genre-tech-apps");
   });
   it("gives a distinct name for every genre", () => {
     expect(new Set(GENRES.map(genreColorVar)).size).toBe(GENRES.length);
