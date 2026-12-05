@@ -4,6 +4,7 @@ import { EmptyState, NoListYet } from "./components/EmptyState";
 import { FilterPanel } from "./components/FilterPanel";
 import { type AccountProps, Header } from "./components/Header";
 import { ImportPage } from "./components/ImportPage";
+import { MarkLine, useMarking } from "./components/MarkLine";
 import { MinutesPicker } from "./components/MinutesPicker";
 import { SearchBox } from "./components/SearchBox";
 import { EnrichmentLine, UnreachableNotice } from "./components/SyncLines";
@@ -98,6 +99,8 @@ export function App({ videos, imported, store, bookmarkletLink = "", workerUrl =
       imported={imported ?? view.kind === "list"}
       unreachable={view.kind === "list" ? view.unreachable : undefined}
       sync={sync}
+      // Marking is for the signed-in person's own list: not the sample, and not a list a test passes in.
+      markOwner={!videos && view.kind === "list" && state.kind === "signed-in" ? state.email : null}
       onGo={go}
       account={account}
     />
@@ -108,11 +111,13 @@ function isAccepted(status: ImportStatus): boolean {
   return status.kind === "done" && status.outcome.ok;
 }
 
-type SyncProps = Pick<SyncedLibrary, "refresh" | "refreshing" | "enrichment" | "retryEnrichment">;
+type SyncProps = Pick<SyncedLibrary, "refresh" | "refreshing" | "enrichment" | "retryEnrichment" | "mark">;
 
 interface ListPageProps {
   videos: Video[];
   imported: boolean;
+  /** Whose list this is when the cards may be marked watched or hidden; null when they may not. */
+  markOwner: string | null;
   /** What the Worker said when it could not be reached (the list shown is then the copy). */
   unreachable?: string;
   sync: SyncProps;
@@ -143,7 +148,8 @@ function NoListPage({ view, sync, onGo, account }: NoListPageProps) {
   );
 }
 
-function ListPage({ videos, imported, unreachable, sync, onGo, account }: ListPageProps) {
+function ListPage({ videos, imported, markOwner, unreachable, sync, onGo, account }: ListPageProps) {
+  const marking = useMarking(markOwner === null ? null : sync.mark, markOwner);
   // What the person chose, as kept in the address bar; `state` is what this list can show of it.
   const [chosen, setState] = useViewState();
   const present = useMemo(() => presentFields(videos), [videos]);
@@ -183,6 +189,7 @@ function ListPage({ videos, imported, unreachable, sync, onGo, account }: ListPa
       <Header count={count} totalSeconds={totalSeconds} sample={!imported} onGo={onGo} account={account} />
       {unreachable === undefined ? null : <UnreachableNotice message={unreachable} busy={sync.refreshing} onRetry={() => void sync.refresh()} />}
       <EnrichmentLine enrichment={sync.enrichment} onRetry={sync.retryEnrichment} />
+      <MarkLine marking={marking} />
       <SearchBox value={state.search} inputRef={searchRef} onChange={(search) => change({ search })} />
       <FilterPanel state={state} counts={counts} videos={videos} present={present} onChange={change} />
       <MinutesPicker
@@ -193,7 +200,7 @@ function ListPage({ videos, imported, unreachable, sync, onGo, account }: ListPa
         onAnother={() => setAttempt((current) => current + 1)}
         onClear={() => change({ minutes: null })}
       />
-      {count === 0 ? <EmptyState onClear={clearFilters} /> : <VideoGrid groups={groups} titled={state.group !== "none"} imported={imported} />}
+      {count === 0 ? <EmptyState onClear={clearFilters} /> : <VideoGrid groups={groups} titled={state.group !== "none"} imported={imported} onMark={markOwner === null ? undefined : marking.mark} />}
     </main>
   );
 }
