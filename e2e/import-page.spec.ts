@@ -81,15 +81,17 @@ test("the import log downloads with a full first entry and a second that names t
   expect(log.entries[1].added).toEqual([]);
 });
 
-test("an imported list has no genre controls, says why, and its length chips and search narrow the cards", async ({
+test("an imported list gets genre controls once labelling ends, and its length chips and search narrow the cards", async ({
   page,
 }) => {
   const app = await importFromWatchLater(page);
   await seeList(app);
   await expect(cards(app)).toHaveCount(FIXTURE_VIDEOS.length);
 
-  await expect(app.getByRole("group", { name: "Genre" })).toHaveCount(0);
-  await expect(app.getByText(/Genres and formats arrive with the next version\./)).toBeVisible();
+  // The stand-in "model" labels the fixture in one pass; the genre controls appear with the labels.
+  await expect(app.getByText(/^Labelling/)).toHaveCount(0, { timeout: 30_000 });
+  await expect(app.getByRole("group", { name: "Genre" })).toBeVisible();
+  await expect(app.getByText(/appear here once your videos are labelled/)).toHaveCount(0);
 
   // Under five minutes: 4:05, 3:08, 0:59 and 0:03.
   await app.getByRole("button", { name: /^<5/ }).click();

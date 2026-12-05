@@ -33,7 +33,7 @@ describe("controls for a list with no genre, format or upload date", () => {
     expect(screen.queryByLabelText("Format")).toBeNull();
     expect(optionsOf("Group by")).toEqual(["none", "channel", "length"]);
     expect(optionsOf("Sort")).toEqual(["saved-newest", "saved-oldest", "shortest", "longest"]);
-    expect(screen.getByText("Genres and formats arrive with the next version.")).toBeTruthy();
+    expect(screen.getByText("Genres and formats appear here once your videos are labelled.")).toBeTruthy();
   });
 
   it("keeps the length chips, the search box, the minutes picker and the Show watched and Show hidden boxes", () => {
@@ -51,7 +51,7 @@ describe("controls for a list with no genre, format or upload date", () => {
     expect(screen.queryByLabelText("Format")).toBeNull();
     expect(optionsOf("Group by")).toEqual(["none", "genre", "channel", "length"]);
     expect(selectValue("Group by")).toBe("genre");
-    expect(screen.getByText("Formats arrive with the next version.")).toBeTruthy();
+    expect(screen.getByText("Formats appear here once your videos are labelled.")).toBeTruthy();
   });
 
   it("shows the format control and the upload sorts when some video has a format and an upload date", () => {
@@ -60,7 +60,7 @@ describe("controls for a list with no genre, format or upload date", () => {
     expect(screen.queryByRole("group", { name: "Genre" })).toBeNull();
     expect(optionsOf("Group by")).toContain("format");
     expect(optionsOf("Sort")).toContain("uploaded-newest");
-    expect(screen.getByText("Genres arrive with the next version.")).toBeTruthy();
+    expect(screen.getByText("Genres appear here once your videos are labelled.")).toBeTruthy();
   });
 
   it("hides the channel grouping when no video has a channel", () => {

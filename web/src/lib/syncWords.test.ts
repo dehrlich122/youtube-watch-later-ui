@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { libraryOf, storedVideo } from "./importTestBuilders";
-import { enrichmentFailure, enrichmentProgress, listView, REASONS_SHOWN, refusalWords } from "./syncWords";
+import { enrichmentFailure, enrichmentProgress, labellingNotice, labellingProgressWords, listView, REASONS_SHOWN, refusalWords } from "./syncWords";
 
 const LIST = libraryOf([storedVideo("aaaaaaaaaaa")]);
 
@@ -67,5 +67,37 @@ describe("refusalWords", () => {
     const words = refusalWords({ ok: false, kind: "invalid", reasons });
     expect(words.reasons).toEqual(reasons.slice(0, REASONS_SHOWN));
     expect(words.more).toBe(reasons.length - REASONS_SHOWN);
+  });
+});
+
+describe("labelling words", () => {
+  it("counts the progress while running, and says nothing otherwise", () => {
+    expect(labellingProgressWords({ kind: "running", done: 120, total: 3000 })).toBe("Labelling: 120 of 3,000");
+    expect(labellingProgressWords({ kind: "idle" })).toBeNull();
+    expect(labellingProgressWords({ kind: "paused" })).toBeNull();
+    expect(labellingProgressWords({ kind: "daily-limit" })).toBeNull();
+  });
+
+  it("says why labelling paused, with a way to try again", () => {
+    expect(labellingNotice({ kind: "paused" })).toEqual({
+      text: "Labelling is paused because the labelling service is busy. It carries on the next time you open the app.",
+      retry: true,
+    });
+  });
+
+  it("says the daily limit is used up, with no way to try again", () => {
+    expect(labellingNotice({ kind: "daily-limit" })).toEqual({
+      text: "Today's labelling limit is used up. Labelling carries on tomorrow.",
+      retry: false,
+    });
+  });
+
+  it("shows the failure message, with a way to try again", () => {
+    expect(labellingNotice({ kind: "failed", message: "Something went wrong." })).toEqual({ text: "Something went wrong.", retry: true });
+  });
+
+  it("has no notice while idle or running", () => {
+    expect(labellingNotice({ kind: "idle" })).toBeNull();
+    expect(labellingNotice({ kind: "running", done: 1, total: 2 })).toBeNull();
   });
 });

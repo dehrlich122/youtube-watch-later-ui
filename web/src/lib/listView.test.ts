@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { GROUP_KEYS, type PresentFields, SORT_KEYS } from "./library";
+import { GROUP_KEYS, groupVideos, MISSING_KEY, MISSING_LABELS, type PresentFields, presentFields, SORT_KEYS } from "./library";
+import { storedVideo } from "./importTestBuilders";
 import { availableGroups, availableSorts, defaultGroup, missingFieldsNote, resolveViewState } from "./listView";
 import { DEFAULT_VIEW_STATE, type ViewState } from "./viewState";
 
@@ -95,16 +96,39 @@ describe("resolveViewState", () => {
 });
 
 describe("missingFieldsNote", () => {
-  it("says genres and formats arrive with the next version when neither is there", () => {
-    expect(missingFieldsNote(BARE)).toBe("Genres and formats arrive with the next version.");
+  it("says genres and formats appear once labelled when neither is there", () => {
+    expect(missingFieldsNote(BARE)).toBe("Genres and formats appear here once your videos are labelled.");
   });
 
   it("names only the one that is missing", () => {
-    expect(missingFieldsNote({ ...BARE, format: true })).toBe("Genres arrive with the next version.");
-    expect(missingFieldsNote({ ...BARE, genre: true })).toBe("Formats arrive with the next version.");
+    expect(missingFieldsNote({ ...BARE, format: true })).toBe("Genres appear here once your videos are labelled.");
+    expect(missingFieldsNote({ ...BARE, genre: true })).toBe("Formats appear here once your videos are labelled.");
   });
 
   it("is null when both are there", () => {
     expect(missingFieldsNote(ALL)).toBeNull();
+  });
+});
+
+describe("a list that is only part labelled", () => {
+  const videos = [
+    storedVideo("aaaaaaaaaaa", { genre: "Music", format: "Tutorial" }),
+    storedVideo("bbbbbbbbbbb", { genre: "Music", format: "Lecture & Talk" }),
+    storedVideo("ccccccccccc"),
+  ];
+
+  it("offers the genre and format controls and groups by genre", () => {
+    const present = presentFields(videos);
+    expect(missingFieldsNote(present)).toBeNull();
+    expect(availableGroups(present)).toContain("genre");
+    expect(availableGroups(present)).toContain("format");
+    expect(resolveViewState(state({ group: "genre", genres: ["Music"] }), present)).toMatchObject({ group: "genre", genres: ["Music"] });
+  });
+
+  it("still lists the unlabelled videos, in a last section called \"No genre yet\"", () => {
+    const groups = groupVideos(videos, "genre");
+    expect(groups.map((group) => group.key)).toEqual(["Music", MISSING_KEY]);
+    expect(groups[1].label).toBe(MISSING_LABELS.genre);
+    expect(groups[1].videos.map((video) => video.id)).toEqual(["ccccccccccc"]);
   });
 });

@@ -31,7 +31,8 @@ function startApp(script: Partial<Record<WorkerKey, WorkerStep[]>>, options: { s
 }
 
 const totals = () => document.querySelector(".header__totals")?.textContent ?? "";
-const markLine = () => document.querySelectorAll(".sync-line")[2] as HTMLElement;
+// The mark line is the one `.sync-line` that is neither the details line nor the labelling line (`data-line` marks those two).
+const markLine = () => document.querySelector(".sync-line:not([data-line])") as HTMLElement;
 const patches = (server: ReturnType<typeof worker>) => server.calls.filter((call) => call.key.startsWith("PATCH"));
 
 /**

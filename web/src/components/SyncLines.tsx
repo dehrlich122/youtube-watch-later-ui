@@ -14,7 +14,7 @@ export function EnrichmentLine({ enrichment, onRetry }: EnrichmentLineProps) {
   const progress = enrichmentProgress(enrichment);
   const failure = enrichmentFailure(enrichment);
   return (
-    <div className="sync-line" aria-live="polite">
+    <div className="sync-line" data-line="enrichment" aria-live="polite">
       {progress === null ? null : <p>{progress}</p>}
       {failure === null ? null : (
         <p>
@@ -41,7 +41,7 @@ export function LabellingLine({ labelling, onRetry }: LabellingLineProps) {
   const progress = labellingProgressWords(labelling);
   const notice = labellingNotice(labelling);
   return (
-    <div className="sync-line" aria-live="polite">
+    <div className="sync-line" data-line="labelling" aria-live="polite">
       {progress === null ? null : <p>{progress}</p>}
       {notice === null ? null : (
         <p>
