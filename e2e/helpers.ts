@@ -1,11 +1,16 @@
 // Steps the specs share: the fixture served under YouTube's address, a browser context that cannot reach the
-// internet (and says so if anything tried), running the built bookmarklet, and reading the app's pages.
+// internet (and says so if anything tried), signing in through the page against the local Worker, running the built
+// bookmarklet, and reading the app's pages.
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { type BrowserContext, test as base, expect, type Locator, type Page } from "@playwright/test";
-import { FIXTURE_PORT, SITE_PORT } from "./playwright.config";
+import { type Account, GOOGLE_SCRIPT_URL, googleStubScript, nextAccount, SIGN_IN_BUTTON } from "./googleStub";
+import { FIXTURE_PORT, SHIPPED_PORT, SITE_PORT, WORKER_PORT } from "./playwright.config";
 
+/** The site built for the local Worker (sign-in on); the shipped build, with none, is `SHIPPED`. */
 export const SITE = `http://127.0.0.1:${SITE_PORT}`;
+export const SHIPPED = `http://127.0.0.1:${SHIPPED_PORT}`;
+export const WORKER = `http://127.0.0.1:${WORKER_PORT}`;
 export const FIXTURE = `http://127.0.0.1:${FIXTURE_PORT}/watch-later.html`;
 const WATCH_LATER = "https://www.youtube.com/playlist?list=WL";
 
@@ -44,8 +49,8 @@ function watchUrl(id: string): string {
 // 1x1 transparent GIF: the thumbnail every card asks i.ytimg.com for.
 const PIXEL = Buffer.from("R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", "base64");
 
-/** The hosts a page may ask for: this machine, and the two real ones that are answered here instead. */
-const ALLOWED_HOSTS = new Set(["127.0.0.1", "www.youtube.com", "i.ytimg.com"]);
+/** The hosts a page may ask for: this machine, and the three real ones that are answered here instead. */
+const ALLOWED_HOSTS = new Set(["127.0.0.1", "www.youtube.com", "i.ytimg.com", "accounts.google.com"]);
 
 /** What `guardContext` set up; `offenders` lists the address of every request that was for any other host. */
 interface Guard {
@@ -55,7 +60,8 @@ interface Guard {
 
 /**
  * Makes a context safe to run the flow in: the YouTube address is answered by the fixture server, thumbnails by a
- * local image, clipboard access is granted, and a request to any other host is refused and recorded.
+ * local image, Google's sign-in script by a stub nobody is signed in on (`signIn` replaces it), clipboard access is
+ * granted, and a request to any other host is refused and recorded.
  */
 export async function guardContext(context: BrowserContext): Promise<Guard> {
   const offenders: string[] = [];
@@ -68,6 +74,7 @@ export async function guardContext(context: BrowserContext): Promise<Guard> {
     (route) => route.abort(),
   );
   await context.route("https://i.ytimg.com/**", (route) => route.fulfill({ contentType: "image/gif", body: PIXEL }));
+  await routeGoogleScript(context, null);
   await context.route("https://www.youtube.com/**", async (route) => {
     const { search } = new URL(route.request().url());
     const response = await route.fetch({ url: `${FIXTURE}${search}` });
@@ -77,13 +84,42 @@ export async function guardContext(context: BrowserContext): Promise<Guard> {
   return { context, offenders };
 }
 
+/** Answers Google's sign-in script from the stub that signs in as `credential` (nobody, when null). The last route set wins. */
+async function routeGoogleScript(context: BrowserContext, credential: string | null): Promise<void> {
+  await context.route(GOOGLE_SCRIPT_URL, (route) =>
+    route.fulfill({ contentType: "text/javascript", body: googleStubScript(credential) }),
+  );
+}
+
 async function closeGuarded({ context, offenders }: Guard): Promise<void> {
   await context.close();
   expect(offenders, "requests that left the machine").toEqual([]);
 }
 
-/** `context` (and so `page`) is guarded in every test; `freshContext` makes another guarded one, with empty storage. */
-export const test = base.extend<{ freshContext: () => Promise<BrowserContext> }>({
+/**
+ * Signs `page` in as `account` the way a person does, through the page: the app loads "Google's" script (the stub),
+ * the stub's button hands the app the credential, and the app asks the real local Worker for a session. Loads the
+ * site afresh first. Everything else in the same browser context (other tabs, the app tab the
+ * bookmarklet opens) is signed in too, because the session is kept in the site's local storage. Also the way back in
+ * after "Sign out".
+ */
+export async function signIn(page: Page, account: Account): Promise<void> {
+  await routeGoogleScript(page.context(), account.credential);
+  // Always a fresh load: a page that already loaded the script has the stub it was given then.
+  await page.goto(`${SITE}/`);
+  await page.getByRole("button", { name: SIGN_IN_BUTTON }).click();
+  await expect(page.getByText(account.email, { exact: true })).toBeVisible();
+}
+
+/**
+ * `context` (and so `page`) is guarded in every test; `freshContext` makes another guarded one, with empty storage.
+ * `account` is a test account no other test uses (the next of the Worker's allowed pool).
+ */
+export const test = base.extend<{ freshContext: () => Promise<BrowserContext>; account: Account }>({
+  // biome-ignore lint/correctness/noEmptyPattern: Playwright reads the fixtures a function needs from this pattern; this one needs none.
+  account: async ({}, use) => {
+    await use(await nextAccount());
+  },
   context: async ({ context }, use) => {
     const guard = await guardContext(context);
     await use(context);
@@ -97,6 +133,17 @@ export const test = base.extend<{ freshContext: () => Promise<BrowserContext> }>
       return guard.context;
     });
     for (const guard of made) await closeGuarded(guard);
+  },
+});
+
+/**
+ * `test`, with `page` already signed in as `account`, on the site. Another tab of the same context is signed in too;
+ * another browser signed in as the same account calls `signIn(otherPage, account)`.
+ */
+export const signedInTest = test.extend({
+  page: async ({ page, account }, use) => {
+    await signIn(page, account);
+    await use(page);
   },
 });
 
@@ -203,8 +250,9 @@ async function expectCard(app: Page, video: FixtureVideo): Promise<void> {
   const card = cardFor(app, video.id);
   await expect(card).toHaveCount(1);
   await expect(card.getByRole("heading", { name: video.title, exact: true })).toBeVisible();
-  // The card holds the length, the title and the channel, in that order, and nothing else (no genre on an imported list).
-  await expect(card).toHaveText(`${video.length}${video.title}${video.channel ?? ""}`);
+  // The card holds the length, the title and the channel, in that order, then the two buttons of a signed-in list
+  // ("Watched", "Hide"), and nothing else (no genre on an imported list).
+  await expect(card).toHaveText(`${video.length}${video.title}${video.channel ?? ""}WatchedHide`);
   await expect(card.getByRole("link")).toHaveAttribute("href", watchUrl(video.id));
 }
 

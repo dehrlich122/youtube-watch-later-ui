@@ -9,8 +9,9 @@ import {
   runBookmarkletWithoutTab,
   SITE,
   seeList,
+  signedInTest as test,
+  test as plainTest,
   statusBox,
-  test,
   waitForImported,
 } from "./helpers";
 
@@ -31,8 +32,7 @@ const HAND_MADE_LIST = {
   },
 };
 
-// M3-7: needs the Worker; the app no longer imports without one.
-test.fixme("a list posted by a page that is not under youtube.com imports nothing, and the same list from youtube.com does", async ({
+test("a list posted by a page that is not under youtube.com imports nothing, and the same list from youtube.com does", async ({
   page,
   context,
 }) => {
@@ -69,8 +69,8 @@ test.fixme("a list posted by a page that is not under youtube.com imports nothin
   await expect(app.getByText("Reading your list: 2", { exact: true })).toBeVisible();
 
   await expect(app.getByRole("heading", { level: 2, name: /imported|not read|not saved|could not be read/ })).toHaveCount(0);
-  await expect(app.getByText("No list has been imported in this browser yet.")).toBeVisible();
-  expect(await app.evaluate(() => localStorage.length)).toBe(0);
+  // The app tab shares the page's session, and the Worker holds no list: the stranger changed nothing.
+  await expect(app.getByText("No list has been imported yet.")).toBeVisible();
 
   // The same message from youtube.com, after the same handshake the bookmarklet uses, is taken.
   const youtube = await context.newPage();
@@ -94,8 +94,7 @@ test.fixme("a list posted by a page that is not under youtube.com imports nothin
   await expect(accepting.getByText("Read 1 video on Watch Later. Your list is ready.")).toBeVisible();
 });
 
-// M3-7: needs the Worker; the app no longer imports without one.
-test.fixme("when the new tab is blocked the bookmarklet copies the list, and pasting it imports the same list", async ({
+test("when the new tab is blocked the bookmarklet copies the list, and pasting it imports the same list", async ({
   page,
   context,
 }) => {
@@ -119,8 +118,7 @@ test.fixme("when the new tab is blocked the bookmarklet copies the list, and pas
   await expectList(app, FIXTURE_VIDEOS);
 });
 
-// M3-7: needs the Worker; the app no longer imports without one.
-test.fixme("Rb3: the app tab is sent back to the list while the bookmarklet is still reading, and the import completes there", async ({
+test("Rb3: the app tab is sent back to the list while the bookmarklet is still reading, and the import completes there", async ({
   page,
 }) => {
   // A few rows at a time, so the scroll lasts a couple of seconds and the app tab can leave while it runs.
@@ -142,7 +140,7 @@ test.fixme("Rb3: the app tab is sent back to the list while the bookmarklet is s
   await expectFirstSummary(app);
 });
 
-test("Ra5: the page holds youtube.com's Trusted Types policy, so a markup string assigned in it throws", async ({
+plainTest("Ra5: the page holds youtube.com's Trusted Types policy, so a markup string assigned in it throws", async ({
   page,
 }) => {
   await openWatchLater(page);

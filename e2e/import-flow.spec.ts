@@ -8,15 +8,15 @@ import {
   importFromWatchLater,
   SITE,
   seeList,
+  signedInTest as test,
+  signIn,
   statusBox,
-  test,
 } from "./helpers";
 
 const PAGE_SIZE = 5;
 const GONE = FIXTURE_VIDEOS[1]; // "A longer lesson with a made-up topic"
 
-// M3-7: needs the Worker; the app no longer imports without one.
-test.fixme("the bookmarklet reads the paged list and the app shows it", async ({ page }) => {
+test("the bookmarklet reads the paged list and the app shows it", async ({ page }) => {
   const app = await importFromWatchLater(page, { pageSize: PAGE_SIZE });
   expect(new URL(app.url()).hash).toBe("#import");
   await expectFirstSummary(app);
@@ -30,11 +30,11 @@ test.fixme("the bookmarklet reads the paged list and the app shows it", async ({
   await expect(thumbnail).toHaveJSProperty("naturalWidth", 1);
 });
 
-// M3-7: needs the Worker; the app no longer imports without one.
-test.fixme("the list stays after a reload, in a new page, and is not seen from a new browser context", async ({
+test("the list stays after a reload and in a new page; a new browser sees the sample until it signs in as the same account", async ({
   page,
   context,
   freshContext,
+  account,
 }) => {
   const app = await importFromWatchLater(page, { pageSize: PAGE_SIZE });
   await seeList(app);
@@ -47,13 +47,15 @@ test.fixme("the list stays after a reload, in a new page, and is not seen from a
   await another.goto(`${SITE}/`);
   await expectList(another, FIXTURE_VIDEOS);
 
+  // The list is the account's, kept by the Worker: a browser that has not signed in has none of it.
   const other = await (await freshContext()).newPage();
   await other.goto(`${SITE}/`);
   await expectSample(other);
+  await signIn(other, account);
+  await expectList(other, FIXTURE_VIDEOS);
 });
 
-// M3-7: needs the Worker; the app no longer imports without one.
-test.fixme("importing again after a video left Watch Later removes it from the list", async ({ page }) => {
+test("importing again after a video left Watch Later removes it from the list", async ({ page }) => {
   const first = await importFromWatchLater(page, { pageSize: PAGE_SIZE });
   await seeList(first);
   await expectList(first, FIXTURE_VIDEOS);

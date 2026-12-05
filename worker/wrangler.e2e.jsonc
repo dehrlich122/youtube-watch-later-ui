@@ -1,7 +1,7 @@
 // The Worker as the end-to-end suite runs it: local only (`wrangler dev`, simulated KV on disk), never deployed.
 // `wrangler deploy` reads wrangler.jsonc, not this file, and wrangler.jsonc holds none of the values below.
 //
-// Start it with the working directory set to worker/ (M3-7 does this from the suite's own config):
+// Start it with the working directory set to worker/ (e2e/worker-server.mjs does this, from the suite's own config):
 //   npx wrangler dev -c wrangler.e2e.jsonc --env-file wrangler.e2e.vars --persist-to .wrangler/e2e-state
 // The working directory matters: run from the repo root with `--env-file worker/wrangler.e2e.vars`, wrangler 4.169
 // loaded no secrets and said nothing (the bindings list lacked them); from worker/ it prints "Using secrets defined
@@ -20,7 +20,7 @@
 //   override `vars` here. So the test values live in `worker/wrangler.e2e.vars`, which is committed (every value in it
 //   is fake, and the file name avoids the `.env.*` and `.dev.vars*` patterns that .gitignore keeps out).
 //
-// The stand-ins M3-7 starts, both on one local server at 127.0.0.1:4320 (the Worker's calls to them go out over
+// The stand-ins the suite starts (e2e/standin.mjs), both on one local server at 127.0.0.1:4320 (the Worker's calls to them go out over
 // loopback; `GOOGLE_KEYS_URL` serves the JWK set the suite's sign-in credential is signed with, `YOUTUBE_API_BASE`
 // answers `GET /videos`):
 //   GOOGLE_KEYS_URL  http://127.0.0.1:4320/oauth2/v3/certs
@@ -28,7 +28,8 @@
 // The values the suite needs to know:
 //   GOOGLE_CLIENT_ID  e2e-client-id.example.com       (the `aud` of the credentials the suite signs)
 //   ALLOWED_ORIGINS   http://127.0.0.1:4317           (the suite's site; any other origin is refused)
-//   ALLOWED_EMAILS    e2e-user@example.com            (wrangler.e2e.vars; the signed-in test account)
+//   ALLOWED_EMAILS    e2e-01@example.com, e2e-02@example.com, ... 60 in all (wrangler.e2e.vars; the pool of test accounts,
+//                     one per test, handed out by e2e/standin.mjs)
 //   SESSION_SECRET    e2e-not-a-secret-session-key    (wrangler.e2e.vars)
 //   YOUTUBE_API_KEY   e2e-not-a-secret-youtube-key    (wrangler.e2e.vars; the stand-in may check it arrives)
 //

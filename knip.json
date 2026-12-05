@@ -2,7 +2,7 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "entry": [".claude/hooks/*.mjs", "scripts/*.mjs", "e2e/playwright.config.ts", "e2e/static-server.mjs", "e2e/*.spec.ts"],
+      "entry": [".claude/hooks/*.mjs", "scripts/*.mjs", "e2e/playwright.config.ts", "e2e/static-server.mjs", "e2e/standin.mjs", "e2e/worker-server.mjs", "e2e/*.spec.ts"],
       "project": ["e2e/**/*.{ts,mjs}"]
     },
     "shared": { "project": ["src/**/*.ts"] },
