@@ -1,5 +1,5 @@
 // The Worker's side of labelling (M4): what the labelling pass hands a labeller and what it gets back, as a contract
-// that names no provider. The real client (a later package) and `labellerFake.ts` both keep it; the pass
+// that names no provider. The real client (`gemini.ts`) and `labellerFake.ts` both keep it; the pass
 // (`classify.ts`) is written against it alone.
 import { ENERGY_LEVELS, FORMATS, GENRES, type Video } from "shared";
 
@@ -171,14 +171,3 @@ export function toVideoLabels(value: unknown): VideoLabels | null {
     .slice(0, MAX_SUB_TOPICS);
   return { genre, subTopics: topics, format, energy, summary: summary.trim() };
 }
-
-/**
- * The labeller the deployed Worker has until the real client exists: always busy, so a pass never marks a video
- * "failed" for want of a client, and the app's own retries then stop with "labelling continues later".
- */
-export const PLACEHOLDER_LABELLER: Labeller = {
-  async label(videos) {
-    assertLabellable(videos);
-    return { ok: false, reason: "busy", retryAfterSeconds: BUSY_RETRY_SECONDS };
-  },
-};

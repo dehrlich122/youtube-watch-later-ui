@@ -36,6 +36,8 @@ export interface CopiedVideo {
   genre?: string;
   format?: string;
   summary?: string;
+  /** The `LABELS_VERSION` the video was labelled under; absent on a list labelled before versions existed. */
+  labelsVersion?: number;
 }
 
 /** The videos in the browser's copy of the list (`wlo.copy`, kept after every change), or none when there is no copy. */

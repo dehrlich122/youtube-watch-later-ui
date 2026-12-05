@@ -91,9 +91,10 @@ export interface LibraryResponse {
   /**
    * Videos on the list waiting for labels (`isAwaitingClassification`: `enrichment` "found", no `classification`
    * under the current `LABELS_VERSION`):
-   * what `POST /classify` still has to label. 0 when `library` is absent. On opening, the app starts labelling when
-   * this is above 0 (after details, when `awaitingEnrichment` is above 0 too). A video that is `unavailable` is not
-   * counted (it waits again if it comes back).
+   * what `POST /classify` still has to label. 0 when `library` is absent. The app does not trust this count to start
+   * labelling: it decides from the videos themselves (`isAwaitingClassification`), because the count can be out of
+   * date (0) for a list stored before the genre list last changed, until the next pass writes the list. A video that
+   * is `unavailable` is not counted (it waits again if it comes back).
    */
   awaitingClassification: number;
 }

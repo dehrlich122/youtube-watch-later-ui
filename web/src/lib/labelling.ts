@@ -18,10 +18,9 @@ export function labellingProgress(videos: Video[]): LabellingProgress {
   let done = 0;
   let total = 0;
   for (const video of videos) {
-    if (isClassifiedUnderCurrentList(video) && video.enrichment === "found" && video.unavailable !== true) {
-      done++;
-      total++;
-    } else if (isAwaitingClassification(video)) total++;
+    if (video.enrichment !== "found" || video.unavailable === true) continue;
+    total++;
+    if (isClassifiedUnderCurrentList(video)) done++;
   }
   return { done, total };
 }
