@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import { sampleLibrary } from "../data/sample";
 import tokensCss from "../styles/tokens.css?raw";
 import { genreColorVar } from "./genreColor";
-import * as importLog from "./importLog";
 import * as library from "./library";
 import * as storage from "./storage";
 
@@ -24,22 +23,14 @@ describe("M2-0 contract", () => {
     for (const fn of [
       library.presentFields,
       sharedModule.mergeImport,
-      storage.loadLibrary,
-      storage.saveLibrary,
-      storage.forgetLibrary,
       sharedModule.appendImportLogEntry,
       sharedModule.rebuildLoggedList,
-      importLog.loadImportLog,
-      importLog.saveImportLog,
-      importLog.clearImportLog,
       sharedModule.serialiseImportLog,
     ]) {
       expect(typeof fn).toBe("function");
     }
     expect(sharedModule.IMPORTED_FIELDS).toContain("position");
     expect(sharedModule.emptyImportLog()).toEqual({ version: sharedModule.IMPORT_LOG_VERSION, entries: [] });
-    expect(storage.LIBRARY_STORAGE_KEY).not.toBe(importLog.IMPORT_LOG_STORAGE_KEY);
-    expect(storage.LIBRARY_SCHEMA_VERSION).toBe(1);
     expect(validateExportPayload).toBeTypeOf("function");
     expect(YOUTUBE_ORIGIN).toBe("https://www.youtube.com");
   });

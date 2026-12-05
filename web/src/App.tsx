@@ -86,7 +86,7 @@ export function App({ videos, imported, store, bookmarkletLink = "", workerUrl =
     setStatus({ kind: "done", outcome: await sync.receiveText(text) });
   };
   if (page === "import") {
-    return <ImportPage bookmarkletLink={bookmarkletLink} sync={sync} status={status} onPaste={importPasted} onGo={go} />;
+    return <ImportPage bookmarkletLink={bookmarkletLink} sync={sync} status={status} onPaste={importPasted} onGo={go} store={kept} />;
   }
   const view = videos ? { kind: "list" as const } : listView(sync.load, sync.library);
   if (view.kind === "loading" || view.kind === "empty" || view.kind === "unavailable") {

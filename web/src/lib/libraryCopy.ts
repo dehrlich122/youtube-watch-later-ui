@@ -1,7 +1,7 @@
 // The browser's copy of the signed-in account's list (M3): the list itself lives on the Worker, and this copy only lets
 // the app open quickly and show something when the Worker cannot be reached. One key, for one account at a time: a
-// copy that belongs to another email is never read. It is not the M2 list (`wlo.library`, which holds the browser-only
-// list until M3-5b offers it as a download). Nothing here throws: a copy that cannot be read is no copy, and one that
+// copy that belongs to another email is never read. It is not the M2 list (`wlo.library`, which oldData.ts offers
+// as a download and then removes). Nothing here throws: a copy that cannot be read is no copy, and one that
 // cannot be saved is only a slower start.
 import type { Library } from "shared";
 import { isRecord, isStoredLibrary, type KeyValueStore, loadStored } from "./storage";

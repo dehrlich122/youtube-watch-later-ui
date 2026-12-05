@@ -3,7 +3,7 @@
 // browser's own. Every video here is invented.
 import type { KeyValueStore } from "./storage";
 
-export { deepFreeze, libraryOf, payloadOf, storedVideo, T0, T1, T2 } from "../../../shared/src/importTestBuilders";
+export { deepFreeze, libraryOf, payloadOf, storedVideo, T0, T1 } from "../../../shared/src/importTestBuilders";
 
 /** A store that refuses everything, as a browser with storage blocked or a full quota does. */
 export const refusingStore: KeyValueStore = {
