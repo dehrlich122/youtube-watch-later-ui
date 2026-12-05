@@ -8,7 +8,6 @@
 // - `OPTIONS` (the browser's preflight) from an allowed origin is answered 204 with these headers and no body,
 //   before routing or the session check; `OPTIONS` with no `Origin` is `not-found`.
 // - Every other response to an allowed origin, errors included, carries these headers.
-import { NotBuiltError } from "./errors";
 
 /** How long a browser may reuse a preflight's answer, in seconds. */
 export const PREFLIGHT_MAX_AGE_SECONDS = 86_400;
@@ -29,7 +28,17 @@ export const PREFLIGHT_MAX_AGE_SECONDS = 86_400;
  * No `Access-Control-Allow-Credentials`: the session travels in a header, not a cookie.
  */
 export function corsHeaders(origin: string, allowedOrigins: string): Record<string, string> | null {
-  void origin;
-  void allowedOrigins;
-  throw new NotBuiltError("M3-1");
+  if (origin === "null" || origin === "*") return null;
+  const listed = allowedOrigins
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== "");
+  if (!listed.includes(origin)) return null;
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Max-Age": String(PREFLIGHT_MAX_AGE_SECONDS),
+    Vary: "Origin",
+  };
 }
