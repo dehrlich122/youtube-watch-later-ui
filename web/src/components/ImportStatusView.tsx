@@ -2,17 +2,15 @@ import { type RefObject, useEffect, useRef } from "react";
 import type { ImportStatus } from "../lib/useHandoff";
 import type { Page } from "../lib/useHashPage";
 import { describeImport, shownVideoCount } from "../lib/receiveImport";
+import { refusalWords } from "../lib/syncWords";
 import { PageLink } from "./PageLink";
-
-/** How many of the checker's reasons the page lists; the rest are counted. */
-const REASONS_SHOWN = 3;
 
 interface ImportStatusViewProps {
   status: ImportStatus;
   onGo: (page: Page) => void;
 }
 
-/** Progress while the list loads, then the summary or the error; focus moves to the summary or the error when it appears. */
+/** Progress while the list loads and is saved, then the summary or the error; focus moves to the summary or the error when it appears. */
 export function ImportStatusView({ status, onGo }: ImportStatusViewProps) {
   const outcomeRef = useRef<HTMLElement>(null);
   // Each new status is a new object, so a second refusal moves focus again. The status already there when this page
@@ -27,7 +25,7 @@ export function ImportStatusView({ status, onGo }: ImportStatusViewProps) {
   return (
     <>
       <p className="import__progress" aria-live="polite">
-        {status.kind === "progress" ? progressText(status.loaded, status.total) : ""}
+        {progressText(status)}
       </p>
       {status.kind === "error" ? (
         <section className="import__outcome import__outcome--bad" ref={outcomeRef} tabIndex={-1} aria-labelledby="import-outcome">
@@ -40,9 +38,11 @@ export function ImportStatusView({ status, onGo }: ImportStatusViewProps) {
   );
 }
 
-function progressText(loaded: number, total: number | undefined): string {
-  const count = loaded.toLocaleString("en-US");
-  return total === undefined ? `Reading your list: ${count}` : `Reading your list: ${count} of ${total.toLocaleString("en-US")}`;
+function progressText(status: ImportStatus): string {
+  if (status.kind === "saving") return "Saving your list…";
+  if (status.kind !== "progress") return "";
+  const count = status.loaded.toLocaleString("en-US");
+  return status.total === undefined ? `Reading your list: ${count}` : `Reading your list: ${count} of ${status.total.toLocaleString("en-US")}`;
 }
 
 function Outcome({
@@ -64,11 +64,6 @@ function Outcome({
             <li key={line}>{line}</li>
           ))}
         </ul>
-        {outcome.logUnreadable ? (
-          <p>The import log could not be read, so this import was not added to it.</p>
-        ) : outcome.logSaved ? null : (
-          <p>The import log could not be saved in this browser, so this import is missing from it.</p>
-        )}
         <p>
           <PageLink to="list" onGo={onGo} className="import__link">
             See your list ({shownVideoCount(outcome.library)})
@@ -77,16 +72,24 @@ function Outcome({
       </section>
     );
   }
-  const shown = outcome.reasons.slice(0, REASONS_SHOWN);
-  const more = outcome.reasons.length - shown.length;
+  const { heading, reasons, more, signIn } = refusalWords(outcome);
   return (
     <section className="import__outcome import__outcome--bad" ref={outcomeRef} tabIndex={-1} aria-labelledby="import-outcome">
-      <h2 id="import-outcome">{outcome.kind === "not-saved" ? "Your list was not saved" : "That list could not be read"}</h2>
-      <ul>
-        {shown.map((reason) => (
-          <li key={reason}>{reason}</li>
-        ))}
-      </ul>
+      <h2 id="import-outcome">{heading}</h2>
+      {signIn ? (
+        <p>
+          Sign in with Google on the list page, then run the bookmark again.{" "}
+          <PageLink to="list" onGo={onGo} className="import__link">
+            Go to the list page
+          </PageLink>
+        </p>
+      ) : (
+        <ul>
+          {reasons.map((reason) => (
+            <li key={reason}>{reason}</li>
+          ))}
+        </ul>
+      )}
       {more > 0 ? <p>And {more} more.</p> : null}
     </section>
   );

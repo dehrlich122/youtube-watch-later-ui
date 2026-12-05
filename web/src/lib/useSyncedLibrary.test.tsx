@@ -1,7 +1,7 @@
 // The list for the page against a scripted Worker and a memory store. The criteria are those of M3-5a (one group each).
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { libraryOf, payloadOf, storedVideo } from "./importTestBuilders";
+import { gate, libraryOf, payloadOf, storedVideo, type WorkerAnswer, type WorkerKey, type WorkerStep, worker } from "./importTestBuilders";
 import { COPY_STORAGE_KEY, copyOf, loadLibraryCopy, saveLibraryCopy } from "./libraryCopy";
 import { memoryStore } from "./storage";
 import { type SyncedLibrary, type SyncOutcome, type SyncSession, useSyncedLibrary } from "./useSyncedLibrary";
@@ -18,37 +18,12 @@ const raw = (id: string) => storedVideo(id);
 const found = (id: string) => storedVideo(id, { enrichment: "found", viewCount: 5 });
 const LIST = libraryOf([raw(A), raw(B), raw(C)]);
 
-type Key = "GET /library" | "POST /import" | "POST /enrich" | "GET /log";
-type Answer = { status?: number; body: unknown } | "network-error";
-type Step = Answer | (() => Promise<Answer>);
+type Key = WorkerKey;
+type Answer = WorkerAnswer;
+type Step = WorkerStep;
 
 const unauthenticated: Answer = { status: 401, body: { code: "unauthenticated", message: "Sign in again." } };
 const enrichPass = (handled: number, remaining: number, ids: string[]): Answer => ({ body: { handled, remaining, videos: ids.map(found) } });
-
-/** A gate a test opens when it wants an answer to arrive. */
-function gate() {
-  let open: () => void = () => undefined;
-  const opened = new Promise<void>((resolve) => (open = resolve));
-  return { opened, open };
-}
-
-/** A fake Worker: each route answers its steps in turn (the last repeats), and every request is noted. */
-function worker(script: Partial<Record<Key, Step[]>>) {
-  const calls: Array<{ key: string; body: unknown; auth: string | null }> = [];
-  const used: Record<string, number> = {};
-  const fake = (async (url: string, init: RequestInit) => {
-    const key = `${init.method} ${new URL(url).pathname}`;
-    const headers = init.headers as Record<string, string>;
-    calls.push({ key, body: init.body === undefined ? undefined : JSON.parse(init.body as string), auth: headers.Authorization ?? null });
-    const steps = script[key as Key] ?? [{ status: 404, body: { code: "not-found", message: "No such route." } }];
-    const step = steps[Math.min(used[key] ?? 0, steps.length - 1)];
-    used[key] = (used[key] ?? 0) + 1;
-    const answer = typeof step === "function" ? await step() : step;
-    if (answer === "network-error") throw new TypeError("failed");
-    return new Response(JSON.stringify(answer.body), { status: answer.status ?? 200 });
-  }) as unknown as typeof fetch;
-  return { fake, calls, count: (key: Key) => calls.filter((call) => call.key === key).length };
-}
 
 function mount(options: { store?: ReturnType<typeof memoryStore>; session?: SyncSession | null; script: Partial<Record<Key, Step[]>>; onUnauthenticated?: () => void }) {
   const store = options.store ?? memoryStore();

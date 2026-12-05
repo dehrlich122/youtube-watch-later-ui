@@ -131,6 +131,18 @@ function isVideoList(value: unknown): boolean {
   );
 }
 
+/** `window.localStorage`; a store that refuses everything when the browser will not even give it out. */
+export function browserStore(): KeyValueStore {
+  try {
+    return window.localStorage;
+  } catch {
+    const blocked = () => {
+      throw new Error("storage is blocked");
+    };
+    return { getItem: blocked, setItem: blocked, removeItem: blocked };
+  }
+}
+
 /** A `KeyValueStore` held in memory, empty to start with, for tests and for a browser with storage switched off. */
 export function memoryStore(): KeyValueStore {
   const items = new Map<string, string>();

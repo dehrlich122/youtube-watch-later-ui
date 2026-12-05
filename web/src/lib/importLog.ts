@@ -5,8 +5,7 @@
 import { IMPORT_LOG_VERSION, type ImportLog } from "shared";
 import { isRecord, type KeyValueStore, type Loaded, loadStored } from "./storage";
 
-// The download button (components/ImportStored.tsx) reaches these through this module.
-export { type ImportLog, serialiseImportLog } from "shared";
+export { type ImportLog } from "shared";
 
 /** The local-storage key the log is kept under. */
 export const IMPORT_LOG_STORAGE_KEY = "wlo.importLog";

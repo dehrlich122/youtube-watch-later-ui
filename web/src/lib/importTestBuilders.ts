@@ -17,3 +17,34 @@ export const refusingStore: KeyValueStore = {
     throw new Error("storage is blocked");
   },
 };
+
+// A fake Worker for the tests of the synced list: each route answers its steps in turn (the last repeats), and every
+// request is noted. A step may be a function that waits for a `gate()` to open.
+export type WorkerKey = "GET /library" | "POST /import" | "POST /enrich" | "GET /log";
+export type WorkerAnswer = { status?: number; body: unknown } | "network-error";
+export type WorkerStep = WorkerAnswer | (() => Promise<WorkerAnswer>);
+
+/** A gate a test opens when it wants an answer to arrive. */
+export function gate() {
+  let open: () => void = () => undefined;
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  return { opened, open };
+}
+
+/** A fake Worker: `fake` is its `fetch`, `calls` what it was asked, `count` how many times a route was. */
+export function worker(script: Partial<Record<WorkerKey, WorkerStep[]>>) {
+  const calls: Array<{ key: string; body: unknown; auth: string | null }> = [];
+  const used: Record<string, number> = {};
+  const fake = (async (url: string, init: RequestInit) => {
+    const key = `${init.method} ${new URL(url).pathname}`;
+    const headers = init.headers as Record<string, string>;
+    calls.push({ key, body: init.body === undefined ? undefined : JSON.parse(init.body as string), auth: headers.Authorization ?? null });
+    const steps = script[key as WorkerKey] ?? [{ status: 404, body: { code: "not-found", message: "No such route." } }];
+    const step = steps[Math.min(used[key] ?? 0, steps.length - 1)];
+    used[key] = (used[key] ?? 0) + 1;
+    const answer = typeof step === "function" ? await step() : step;
+    if (answer === "network-error") throw new TypeError("failed");
+    return new Response(JSON.stringify(answer.body), { status: answer.status ?? 200 });
+  }) as unknown as typeof fetch;
+  return { fake, calls, count: (key: WorkerKey) => calls.filter((call) => call.key === key).length };
+}

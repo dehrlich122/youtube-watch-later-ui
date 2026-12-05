@@ -503,6 +503,21 @@ select {
   color: var(--color-banner-text);
 }
 
+/* The sync lines (M3): "Getting details" and the list page's loading line. The live region is always there and hidden while empty. */
+.sync-line:empty {
+  display: none;
+}
+
+.sync-line,
+.sync-status {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-muted);
+}
+
+.sync-line p {
+  margin: 0;
+}
+
 /* The Import page */
 
 .import p,
