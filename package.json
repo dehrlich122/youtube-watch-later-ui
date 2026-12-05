@@ -20,7 +20,7 @@
     "dead": "knip",
     "dup": "jscpd",
     "test": "vitest run",
-    "e2e": "playwright install chromium && playwright test -c e2e",
+    "e2e": "playwright install chromium && node e2e/build-site.mjs && playwright test -c e2e",
     "check": "npm run typecheck && npm run lint && npm run dead && npm run dup && npm run test && npm run build && npm run e2e && npm run test:hooks",
     "test:hooks": "node --test .claude/hooks/hooks.test.mjs"
   },
