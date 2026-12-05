@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { formatDuration } from "../lib/duration";
 import type { MinutesPick } from "../lib/library";
+import { watchUrl } from "../lib/videoLinks";
 import { isValidMinutes } from "../lib/viewState";
 
 interface MinutesPickerProps {
@@ -8,12 +9,14 @@ interface MinutesPickerProps {
   minutes: number | null;
   /** Null when `minutes` is set but nothing fits. */
   pick: MinutesPick | null;
+  /** True for an imported list: the suggested title links to the video on YouTube, as its card does. */
+  imported: boolean;
   onSuggest: (minutes: number) => void;
   onAnother: () => void;
   onClear: () => void;
 }
 
-export function MinutesPicker({ minutes, pick, onSuggest, onAnother, onClear }: MinutesPickerProps) {
+export function MinutesPicker({ minutes, pick, imported, onSuggest, onAnother, onClear }: MinutesPickerProps) {
   const [draft, setDraft] = useState(minutes === null ? "" : String(minutes));
   const inputRef = useRef<HTMLInputElement>(null);
   const parsed = Number(draft);
@@ -51,10 +54,16 @@ export function MinutesPicker({ minutes, pick, onSuggest, onAnother, onClear }: 
           <div className="picker__result">
             {pick ? (
               <>
-                <p className="picker__title">{pick.video.title}</p>
-                <p className="picker__meta">
-                  {pick.video.channelName} · {formatDuration(pick.video.lengthSeconds)} · {pick.index + 1} of {pick.of}
+                <p className="picker__title">
+                  {imported ? (
+                    <a href={watchUrl(pick.video.id)} target="_blank" rel="noopener noreferrer">
+                      {pick.video.title}
+                    </a>
+                  ) : (
+                    pick.video.title
+                  )}
                 </p>
+                <p className="picker__meta">{pickDetails(pick)}</p>
               </>
             ) : (
               <p className="picker__title">Nothing fits in {minutes} minutes with these filters</p>
@@ -82,4 +91,10 @@ export function MinutesPicker({ minutes, pick, onSuggest, onAnother, onClear }: 
       </div>
     </section>
   );
+}
+
+/** Channel (when there is one), length and place among the candidates, joined by " · ". */
+function pickDetails({ video, index, of }: MinutesPick): string {
+  const length = video.lengthSeconds === undefined ? undefined : formatDuration(video.lengthSeconds);
+  return [video.channelName, length, `${index + 1} of ${of}`].filter((part) => part !== undefined).join(" · ");
 }

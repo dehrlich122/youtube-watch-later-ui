@@ -21,4 +21,16 @@ describe("useViewState", () => {
     act(() => result.current[1](DEFAULT_VIEW_STATE));
     expect(window.location.search).toBe("");
   });
+
+  it("keeps the hash when it writes the query, with and without a query", () => {
+    window.history.replaceState(null, "", "/#import");
+    const { result } = renderHook(() => useViewState());
+    expect(window.location.hash).toBe("#import");
+    act(() => result.current[1]((state) => ({ ...state, group: "channel" })));
+    expect(window.location.search).toBe("?group=channel");
+    expect(window.location.hash).toBe("#import");
+    act(() => result.current[1](DEFAULT_VIEW_STATE));
+    expect(window.location.search).toBe("");
+    expect(window.location.hash).toBe("#import");
+  });
 });

@@ -48,6 +48,74 @@ decided for the owner (items 1 to 3) stand.
 Not hand-testable here: the guarded address-bar update (S3) only shows in Safari under very fast input; it has
 an automated check.
 
+## Session 3 — 2026-11-30 · M2 import the real Watch Later list (`m2-import`, `a8afd34`) · QA1
+
+No findings. After the twelve-item hand-test list in `docs/M2/M2.md` was posted, the owner reported: "So it's
+working for me :)" *(Owner, 2026-11-30)*
+
+This is the orchestrator's reading of that reply as a pass of the whole list, not a point-by-point confirmation
+(in particular item 3, the count matching YouTube's, and item 8, the pop-up-blocked copy and paste route, were not
+reported on separately). Any of them can be reopened as a QA item. With no fixes to hand out, the milestone goes
+straight to the pre-QA2 pass.
+
+## Session 4 — 2026-11-30 · M2, retest list for QA2 (`m2-import`)
+
+No QA1 items to retest. This list covers what the pre-QA2 pass changed that a user could notice: the fixes from
+three reviews of the milestone diff and one review of the fixes (`docs/M2/M2.md`, "Pre-QA2 review"; the ids
+below are the review items). Each has an automated check named after its id unless it says otherwise. On a
+computer, in Chrome, signed in to YouTube, on https://dehrlich122.github.io/youtube-watch-later-ui/.
+
+**First: the bookmark changed.** Delete the "Import Watch Later" bookmark and drag the new one from the Import
+page. The old one still imports, but has none of the fixes in items 2 to 5.
+
+1. **The import still works** (everything): open Watch Later, click the bookmark. The app tab ends on "Your list
+   is imported" and the first line now reads "Read N videos on Watch Later." (Rb6, *Owner, 2026-11-30*). The count
+   on "See your list" plus the number said to be private or deleted equals YouTube's count at the top.
+2. **Leaving the Import page no longer loses the import** (Rb3, Ra1): click the bookmark, and while the YouTube
+   box is still counting, click "Back to the list" in the app tab. When the box says Done the cards are your
+   real list, without a reload, and Import shows the summary.
+3. **Stopping tells the app** (Ra2, Rd2, decided for the owner): click the bookmark, and while it counts, close
+   the small box on YouTube. The app tab says "Stopped on the YouTube tab. Nothing was imported." instead of
+   staying on "Reading your list". The same when the YouTube tab is reloaded or closed mid-count.
+4. **Another playlist is not sent as Watch Later** (Ra4): click the bookmark, and while it counts, open a
+   different playlist from YouTube's own menu. The box says to open Watch Later first, and nothing is imported.
+   Easiest on a long list; skip it if the count finishes too fast.
+5. **The box by keyboard** (Ra3): with pop-ups blocked for youtube.com, click the bookmark. When "Copy the list"
+   appears it already has focus: Enter copies. Paste it into the Import page as before.
+6. **Two tabs stay in step** (Rb2): with the app already open in one tab, import from YouTube (which opens a
+   second). Go back to the first tab: it shows the imported list and, on Import, the new count, without a
+   reload.
+7. **Forget, by keyboard** (Rb4, Rb5, Rd1): on Import, Tab to "Forget this list" and press Enter: focus is on
+   "Keep it". Enter: focus is back on "Forget this list". Again, then "Yes, forget it": focus is on "Your list was
+   forgotten", and the "Your list is imported" summary is gone. Paste a list: the "forgotten" line goes.
+8. **Coming back to Import does not jump** (Rd6): after an import, go to the list and back to Import. The
+   summary is there, and the page does not scroll or move focus to it.
+9. **An unreadable import log is kept** (Rb1, decided for the owner): only if you are comfortable in DevTools.
+   Application → Local Storage → set `wlo.importLog` to `{not json`, reload, open Import. Where "Download import
+   log" was: the reason, "Download the log as it is" and "Start a new log". Paste a list: the summary adds "The
+   import log could not be read, so this import was not added to it." and the stored value is unchanged. "Start a
+   new log", "Yes, start a new log": the next import is logged again. Skipping this is fine; it is fully covered
+   by automated checks.
+10. **Looks** (Rc1, Rc2; no unit test can see these, two end-to-end checks hold them): the "Copied list" box uses
+    the app's font, not a typewriter one. On the list, Tab to a card: the blue ring goes all the way round it,
+    over the thumbnail too.
+11. **Nothing else moved:** a quick pass over the QA1 list, items 4 to 6 and 10 to 12.
+
+Confirmed: what an unreadable log offers (item 9) *(Owner, 2026-11-30)*.
+
+Decided for the owner in this pass, to confirm or reopen: telling the app
+when the YouTube tab goes away (item 3); running the end-to-end suite under YouTube's Trusted Types rule (Ra5,
+tests only, nothing to see).
+
+**QA2 result:** no findings; the owner reported "all good proceed" *(Owner, 2026-11-30)*, which the orchestrator
+read as a pass of the list, confirmation of the two remaining choices made for them (telling the app when the
+YouTube tab goes away; Trusted Types in the end-to-end suite), and the word to merge PR #2. Not a point-by-point
+confirmation: any item can be reopened as a QA item.
+
+Known and left, not faults to report: the app tab reloaded at the moment the list arrives shows the list but no
+summary; on the local dev server only, a first import can read "Nothing has changed since your last import"
+(Rd4). Not hand-testable: the 10-second wait for the app's confirmation (Ra1b) and the "13 of 12" count (Ra6).
+
 <!-- One section per QA round:
 
 ## Session 1 — YYYY-MM-DD · M1 <title> (`<branch>`)
