@@ -13,7 +13,7 @@
 // leave room for that; the subrequest budget alone would allow about 40 (50 less the pass's six KV calls and a
 // margin). M3-3 may raise `YOUTUBE_CALLS_PER_PASS` only with a CPU measurement of a whole pass.
 import type { YouTubeDetails } from "shared";
-import { NotBuiltError } from "./errors";
+import { parseIsoDuration } from "./duration";
 
 /** Ids per `videos.list` call: YouTube's maximum. */
 export const YOUTUBE_IDS_PER_CALL = 50;
@@ -68,13 +68,132 @@ export interface YouTubeConfig {
   apiKey: string;
 }
 
+/** Calls in flight at once: the Workers limit on open connections (see the top of this file). */
+const MAX_IN_FLIGHT = 6;
+
+/** The plain words a failure carries; the same as `youtubeFake.ts`'s. Never the key, the URL or YouTube's own text. */
+const QUOTA_MESSAGE = "YouTube's daily limit for this app is used up. Please try again tomorrow.";
+const UPSTREAM_MESSAGE = "YouTube could not be reached. Please try again later.";
+
+/** The `error.errors[].reason` values YouTube uses when the daily quota is gone. */
+const QUOTA_REASONS = ["quotaExceeded", "dailyLimitExceeded"];
+
+/** What one `videos.list` call came to: its items, or how it failed. */
+type CallResult = { ok: true; items: unknown[] } | { ok: false; failure: "quota" | "upstream" };
+
 /** The client over `fetcher` (the global `fetch` in the Worker; a stand-in in tests). */
 export function createYouTubeClient(config: YouTubeConfig, fetcher: typeof fetch): YouTubeClient {
-  void config;
-  void fetcher;
+  const base = config.apiBase.replace(/\/+$/, "");
+
+  async function callOnce(ids: readonly string[]): Promise<CallResult> {
+    const url = new URL(`${base}/videos`);
+    url.searchParams.set("part", YOUTUBE_PARTS);
+    url.searchParams.set("fields", YOUTUBE_FIELDS);
+    url.searchParams.set("id", ids.join(","));
+    url.searchParams.set("key", config.apiKey);
+    let response: Response;
+    try {
+      response = await fetcher(url.toString());
+    } catch {
+      return { ok: false, failure: "upstream" };
+    }
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      return { ok: false, failure: "upstream" };
+    }
+    if (response.status === 403) return { ok: false, failure: isQuotaBody(body) ? "quota" : "upstream" };
+    if (response.status !== 200 || !isRecord(body)) return { ok: false, failure: "upstream" };
+    // A partial response with nothing to give may leave `items` out altogether.
+    if (body.items === undefined) return { ok: true, items: [] };
+    return Array.isArray(body.items) ? { ok: true, items: body.items } : { ok: false, failure: "upstream" };
+  }
+
   return {
-    async fetchDetails() {
-      throw new NotBuiltError("M3-3");
+    async fetchDetails(ids) {
+      if (ids.length > ENRICH_PASS_SIZE) throw new Error(`fetchDetails: ${ids.length} ids, at most ${ENRICH_PASS_SIZE}`);
+      if (new Set(ids).size !== ids.length) throw new Error("fetchDetails: an id is repeated");
+      const groups: string[][] = [];
+      for (let i = 0; i < ids.length; i += YOUTUBE_IDS_PER_CALL) groups.push(ids.slice(i, i + YOUTUBE_IDS_PER_CALL));
+      // Every call is let finish, so a quota answer anywhere wins over an earlier failure of another kind.
+      const results = await runLimited(
+        groups.map((group) => () => callOnce(group)),
+        MAX_IN_FLIGHT,
+      );
+      const failures = results.flatMap((result) => (result.ok ? [] : [result.failure]));
+      if (failures.includes("quota")) return { ok: false, failure: "quota", message: QUOTA_MESSAGE };
+      if (failures.length > 0) return { ok: false, failure: "upstream", message: UPSTREAM_MESSAGE };
+
+      const asked = new Set(ids);
+      const details = new Map<string, YouTubeDetails>();
+      for (const result of results) {
+        for (const item of result.ok ? result.items : []) {
+          const mapped = mapItem(item);
+          if (mapped === null) return { ok: false, failure: "upstream", message: UPSTREAM_MESSAGE };
+          if (asked.has(mapped.id) && !details.has(mapped.id)) details.set(mapped.id, mapped.details);
+        }
+      }
+      return { ok: true, details, missing: ids.filter((id) => !details.has(id)) };
     },
   };
+}
+
+/** Runs the tasks (which never reject), at most `limit` at a time; results in the tasks' order. */
+async function runLimited<T>(tasks: readonly (() => Promise<T>)[], limit: number): Promise<T[]> {
+  const results = new Array<T>(tasks.length);
+  let next = 0;
+  async function lane(): Promise<void> {
+    while (next < tasks.length) {
+      const index = next++;
+      results[index] = await tasks[index]();
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, lane));
+  return results;
+}
+
+/** YouTube's error body for a 403: `{ error: { errors: [{ reason }] } }`. True for a quota reason. */
+function isQuotaBody(body: unknown): boolean {
+  if (!isRecord(body) || !isRecord(body.error) || !Array.isArray(body.error.errors)) return false;
+  return body.error.errors.some((entry) => isRecord(entry) && QUOTA_REASONS.includes(String(entry.reason)));
+}
+
+/**
+ * One `items` entry as `YouTubeDetails`, or null when it lacks an id or a usable `publishedAt` (the body is then not
+ * what was asked for). A missing `categoryId` or `description` becomes the empty string rather than failing the pass.
+ */
+function mapItem(item: unknown): { id: string; details: YouTubeDetails } | null {
+  if (!isRecord(item) || typeof item.id !== "string" || !isRecord(item.snippet)) return null;
+  const snippet = item.snippet;
+  const published = typeof snippet.publishedAt === "string" ? new Date(snippet.publishedAt) : null;
+  if (published === null || Number.isNaN(published.getTime())) return null;
+  const details: YouTubeDetails = {
+    uploadedAt: published.toISOString(),
+    categoryId: typeof snippet.categoryId === "string" ? snippet.categoryId : "",
+    description: typeof snippet.description === "string" ? snippet.description : "",
+  };
+  const duration = isRecord(item.contentDetails) ? item.contentDetails.duration : undefined;
+  const seconds = typeof duration === "string" ? parseIsoDuration(duration) : null;
+  if (seconds !== null && seconds > 0) details.lengthSeconds = seconds;
+  const tags = strings(snippet.tags);
+  if (tags.length > 0) details.tags = tags;
+  const count = isRecord(item.statistics) ? item.statistics.viewCount : undefined;
+  const views = typeof count === "number" || (typeof count === "string" && count.trim() !== "") ? Number(count) : Number.NaN;
+  if (Number.isFinite(views)) details.viewCount = views;
+  const language = [snippet.defaultAudioLanguage, snippet.defaultLanguage].find(
+    (value): value is string => typeof value === "string" && value !== "",
+  );
+  if (language !== undefined) details.language = language;
+  const topics = isRecord(item.topicDetails) ? strings(item.topicDetails.topicCategories) : [];
+  if (topics.length > 0) details.topicCategories = topics;
+  return { id: item.id, details };
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
