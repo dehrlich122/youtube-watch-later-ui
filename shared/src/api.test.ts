@@ -9,8 +9,8 @@ import {
   type ApiRoute,
   type AuthRequest,
   type AuthResponse,
-  CLASSIFY_BUSY_RETRIES,
   CLASSIFY_PASS_GAP_SECONDS,
+  CLASSIFY_RETRIES,
   type ClassifyNext,
   type ClassifyResponse,
   type EnrichResponse,
@@ -125,6 +125,6 @@ describe("the M4 types", () => {
     const pass: ClassifyResponse = { handled: 0, remaining: 3, videos: [], next: nexts[4] };
     expect(new Set(nexts.map((next) => next.action))).toEqual(new Set(["more", "finished", "retry", "daily-limit"]));
     expect(pass.next).toEqual({ action: "daily-limit" });
-    expect([CLASSIFY_PASS_GAP_SECONDS, CLASSIFY_BUSY_RETRIES]).toEqual([5, 3]);
+    expect([CLASSIFY_PASS_GAP_SECONDS, CLASSIFY_RETRIES]).toEqual([5, 3]);
   });
 });

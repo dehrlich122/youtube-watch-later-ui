@@ -18,6 +18,43 @@ export const BUSY_RETRY_SECONDS = 30;
 /** How long a pass asks the app to wait after a `minute-limit` answer that gave no delay of its own. */
 export const MINUTE_LIMIT_RETRY_SECONDS = 60;
 
+/** The shortest delay a labeller gives, in whole seconds (`retryAfterSeconds`). */
+export const MIN_RETRY_SECONDS = 1;
+
+/** The longest delay a labeller gives, in whole seconds: a longer one asked for is cut to this. */
+export const MAX_RETRY_SECONDS = 300;
+
+/** How long a labeller waits for an answer before it counts as `busy`. */
+export const LABEL_TIMEOUT_SECONDS = 90;
+
+/** YouTube's assignable video categories (`snippet.categoryId`) by name; the model is told the name, not the id. */
+const CATEGORY_NAMES: ReadonlyMap<string, string> = new Map([
+  ["1", "Film & Animation"],
+  ["2", "Autos & Vehicles"],
+  ["10", "Music"],
+  ["15", "Pets & Animals"],
+  ["17", "Sports"],
+  ["19", "Travel & Events"],
+  ["20", "Gaming"],
+  ["22", "People & Blogs"],
+  ["23", "Comedy"],
+  ["24", "Entertainment"],
+  ["25", "News & Politics"],
+  ["26", "Howto & Style"],
+  ["27", "Education"],
+  ["28", "Science & Technology"],
+  ["29", "Nonprofits & Activism"],
+]);
+
+/**
+ * The name of YouTube's category `id` (as `YouTubeDetails` and the stored video carry it), for `LabelInput.category`;
+ * undefined for an id that is empty, absent or not one of YouTube's assignable categories, and `category` is then
+ * left out of the input.
+ */
+export function categoryName(id: string | undefined): string | undefined {
+  return id === undefined ? undefined : CATEGORY_NAMES.get(id);
+}
+
 /**
  * The standing instruction every labelling call carries, ahead of the videos. The allowed values of `genre`, `format`
  * and `energy` are not in it: the client sends them as the shape of the answer (`GENRES`, `FORMATS`, `ENERGY_LEVELS`).
@@ -41,7 +78,7 @@ export interface LabelInput {
   id: string;
   title: string;
   channel?: string;
-  /** The name of the video's YouTube category, e.g. "Education"; the pass supplies it as a string. */
+  /** The name of the video's YouTube category, e.g. "Education" (`categoryName`); left out when the id is unknown. */
   category?: string;
   tags: string[];
   description: string;
@@ -51,18 +88,29 @@ export interface LabelInput {
 export type VideoLabels = Required<Pick<Video, "genre" | "subTopics" | "format" | "energy" | "summary">>;
 
 /**
- * What a `Labeller.label` call came to:
- * - `ok`: the labeller answered; `labels` holds the videos it labelled (maybe not all of them).
- * - `busy` or `minute-limit`: it did not answer and may later; `retryAfterSeconds` is its own delay, else
- *   `BUSY_RETRY_SECONDS` or `MINUTE_LIMIT_RETRY_SECONDS`.
- * - `daily-limit`: the day's calls are used up; it will answer tomorrow.
- * - `refused`: it will not answer however long the pass waits (a refused request or key, a region it does not serve,
- *   an answer that is not what was asked for); `message` is plain words for the user.
+ * What a `Labeller.label` call came to: exactly one of these, whatever the upstream service did.
+ * - `ok`: an answer that labels at least one of the videos asked for; `labels` holds those it labelled (maybe not
+ *   all). An `ok` with an empty map is not allowed: that answer is `unusable`.
+ * - `unusable`: an answer arrived but cannot be used: blocked, cut short, not JSON, or labelling none of the videos
+ *   asked for. Another try may do better. The pass asks once more in the same request; if that is `unusable` too it
+ *   marks the batch's videos "failed" and answers `more`. Not `refused`: nothing is wrong with the key or the request.
+ * - `busy`: it did not answer and may later. A 503 (with its `retry-after`, or without), any other 5xx not named
+ *   here, a network failure, or no answer within `LABEL_TIMEOUT_SECONDS` (90 s).
+ * - `minute-limit`: a 429 that does not say it is the daily limit.
+ * - `daily-limit`: a 429 that says the day's calls are used up; it will answer tomorrow.
+ * - `refused`: it will not answer however long the pass waits: a 400 or other refused request, a missing, empty or
+ *   refused key, a region it does not serve. The pass answers the app with the error `labelling-unavailable`;
+ *   `message` is plain words for the user.
+ *
+ * `retryAfterSeconds` (`busy`, `minute-limit`) is whole seconds, rounded up from the delay the service gave, at least
+ * `MIN_RETRY_SECONDS` (1) and at most `MAX_RETRY_SECONDS` (300); with no delay given it is `BUSY_RETRY_SECONDS` or
+ * `MINUTE_LIMIT_RETRY_SECONDS`. The labeller does this; the pass passes it through unchanged as `afterSeconds`.
  */
 export type LabelResult =
   | { ok: true; labels: Map<string, VideoLabels> }
   | { ok: false; reason: "busy" | "minute-limit"; retryAfterSeconds: number }
   | { ok: false; reason: "daily-limit" }
+  | { ok: false; reason: "unusable" }
   | { ok: false; reason: "refused"; message: string };
 
 /**
@@ -73,11 +121,16 @@ export type LabelResult =
  *   most `MAX_SUB_TOPICS` sub-topics, a non-empty `summary` (`toVideoLabels`). A video whose answer is not is dropped,
  *   not repaired.
  * - An id in the answer that the call did not ask for is ignored.
- * - An id the call asked for and did not get an answer for is absent from `labels`; the pass marks it "failed", and
- *   never sends it again.
- * - `busy`, `minute-limit`, `daily-limit` and `refused` mean nothing was labelled: the pass changes nothing.
- * - It throws (a programming error, never an outcome) for no videos, more than `VIDEOS_PER_LABEL_CALL`, or an id
- *   given twice.
+ * - An `ok` labels at least one of the videos asked for. If every answer was dropped or ignored, the result is
+ *   `unusable`, never an `ok` with an empty map.
+ * - An id the call asked for and did not get an answer for, in an `ok`, is absent from `labels`; the pass marks it
+ *   "failed", and never sends it again.
+ * - `busy`, `minute-limit`, `daily-limit`, `unusable` and `refused` mean nothing was labelled: the pass changes
+ *   nothing, except that a second `unusable` in a row (it asks once more in the same request) marks the batch's
+ *   videos "failed".
+ * - Every upstream answer comes to exactly one `LabelResult` (see there for which). It never lets a fetch rejection
+ *   escape. It throws only for a programming error, never an outcome: no videos, more than `VIDEOS_PER_LABEL_CALL`,
+ *   or an id given twice (`assertLabellable`).
  */
 export interface Labeller {
   label(videos: readonly LabelInput[]): Promise<LabelResult>;

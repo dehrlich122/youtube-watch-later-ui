@@ -28,4 +28,17 @@ describe("isAwaitingClassification", () => {
     expect(isAwaitingClassification({ ...bare, enrichment: "found", classification: "done" })).toBe(false);
     expect(isAwaitingClassification({ ...bare, enrichment: "found", classification: "failed" })).toBe(false);
   });
+
+  it("does not wait while the video is unavailable, and waits again when it comes back", () => {
+    const found = { ...bare, enrichment: "found" } satisfies Video;
+    expect(isAwaitingClassification({ ...found, unavailable: true })).toBe(false);
+    expect(isAwaitingClassification({ ...found, unavailable: false })).toBe(true);
+    // An import rewrites `unavailable` from the page, and a video that is available again has none.
+    const gone: Video = { ...found, unavailable: true };
+    const cameBack: Video = { ...gone, unavailable: undefined };
+    expect(isAwaitingClassification(gone)).toBe(false);
+    expect(isAwaitingClassification(cameBack)).toBe(true);
+    // A video labelled before it went away stays labelled either way.
+    expect(isAwaitingClassification({ ...found, classification: "done", unavailable: false })).toBe(false);
+  });
 });

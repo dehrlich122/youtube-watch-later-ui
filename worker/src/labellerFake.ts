@@ -1,7 +1,9 @@
 // A scripted stand-in for the labeller (`labeller.ts`), for the tests of the labelling pass and of anything else that
 // takes `Deps.labeller`. It keeps `Labeller`'s contract: labels on the lists for the ids it answers, an id it does not
 // answer left out of the map, ids it was not asked for ignored, one outcome per call (an answer, or a way of not
-// answering) and, like the real client, a programming error for no videos, too many, or a repeated id. It records
+// answering) and, like the real client, a programming error for no videos, too many, or a repeated id. A script that
+// would leave every video of a call out (`unanswered`, `offList`) gives `unusable`, never an `ok` with an empty map:
+// the real client does the same, because an answer that labels none of the videos asked for is unusable. It records
 // what it was asked.
 import { ENERGY_LEVELS, FORMATS, GENRES } from "shared";
 import { assertLabellable, type LabelInput, type Labeller, type LabelResult, type VideoLabels } from "./labeller";
@@ -19,7 +21,8 @@ export interface LabellerScript {
   offList?: readonly string[];
   /**
    * Fail with this instead of answering: one outcome for every call, or a sequence, one per call in order (the call
-   * after the last entry answers normally). `undefined` in a sequence is a call that answers.
+   * after the last entry answers normally). `undefined` in a sequence is a call that answers. `{ ok: false, reason:
+   * "unusable" }` is an answer that cannot be used; two in a row is what makes the pass mark its videos "failed".
    */
   fail?: LabellerFailure | readonly (LabellerFailure | undefined)[];
 }
@@ -74,6 +77,7 @@ export function scriptedLabeller(script: LabellerScript): ScriptedLabeller {
         if (unanswered.has(id) || offList.has(id)) continue;
         labels.set(id, structuredClone(chosen.get(id) ?? stableLabels(id)));
       }
+      if (labels.size === 0) return { ok: false, reason: "unusable" };
       return { ok: true, labels };
     },
   };
