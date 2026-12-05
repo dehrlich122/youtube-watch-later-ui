@@ -12,7 +12,7 @@
 //   Checked with `crypto.subtle.verify`, which compares in constant time; never by comparing strings.
 // Changing `SESSION_SECRET` signs everyone out. A token is not revoked when the email leaves the allowlist; the
 // router checks the allowlist again on every request instead (`router.ts`).
-import { NotBuiltError } from "./errors";
+import { SESSION_SCHEME } from "shared";
 
 /** How long a session token is accepted after it is issued (M3.md: 30 days). */
 export const SESSION_DAYS = 30;
@@ -38,16 +38,60 @@ export type SessionRefusal = "missing" | "malformed" | "bad-signature" | "expire
 
 export type SessionCheck = { ok: true; email: string } | { ok: false; reason: SessionRefusal };
 
+const encoder = new TextEncoder();
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
+
+/** Bytes as base64url text without padding (RFC 4648 section 5). */
+export function base64urlEncode(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/**
+ * The bytes of base64url text without padding, or null when it is not exactly that: another character, a length no
+ * encoder produces, or trailing bits set (so one byte string has one spelling).
+ */
+export function base64urlDecode(text: string): Uint8Array | null {
+  if (!/^[A-Za-z0-9_-]*$/.test(text) || text.length % 4 === 1) return null;
+  const padded = text.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (text.length % 4)) % 4);
+  let binary: string;
+  try {
+    binary = atob(padded);
+  } catch {
+    return null;
+  }
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  return base64urlEncode(bytes) === text ? bytes : null;
+}
+
+/** The JSON a base64url part holds (UTF-8 text), or undefined when the part is none of those. */
+export function decodeJsonPart(text: string): unknown {
+  const bytes = base64urlDecode(text);
+  if (bytes === null) return undefined;
+  try {
+    return JSON.parse(decoder.decode(bytes));
+  } catch {
+    return undefined;
+  }
+}
+
+async function hmacKey(secret: string): Promise<CryptoKey> {
+  if (secret === "") throw new Error("SESSION_SECRET is empty");
+  return crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+}
+
 /**
  * Issues a session token for `email` (already verified by Google and on the allowlist), valid until `now` plus
  * `SESSION_DAYS`. `secret` is `Env.SESSION_SECRET`; an empty secret throws (the Worker is misconfigured; the router
  * answers `internal`).
  */
 export async function issueSessionToken(email: string, secret: string, now: Date): Promise<IssuedSession> {
-  void email;
-  void secret;
-  void now;
-  throw new NotBuiltError("M3-1");
+  const key = await hmacKey(secret);
+  const exp = Math.floor(now.getTime() / 1000) + SESSION_DAYS * 86_400;
+  const payload = base64urlEncode(encoder.encode(JSON.stringify({ v: 1, email, exp })));
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(payload));
+  return { token: `${payload}.${base64urlEncode(new Uint8Array(signature))}`, expiresAt: new Date(exp * 1000).toISOString() };
 }
 
 /**
@@ -57,8 +101,23 @@ export async function issueSessionToken(email: string, secret: string, now: Date
  * empty `secret` throws, as in `issueSessionToken`.
  */
 export async function readSessionToken(header: string | null, secret: string, now: Date): Promise<SessionCheck> {
-  void header;
-  void secret;
-  void now;
-  throw new NotBuiltError("M3-1");
+  const key = await hmacKey(secret);
+  const scheme = header === null ? null : /^(\S+) (\S+)$/.exec(header);
+  if (scheme === null || scheme[1].toLowerCase() !== SESSION_SCHEME.toLowerCase()) return { ok: false, reason: "missing" };
+
+  const parts = scheme[2].split(".");
+  const signature = parts.length === 2 ? base64urlDecode(parts[1]) : null;
+  if (signature === null || signature.length === 0 || parts[0] === "" || base64urlDecode(parts[0]) === null) {
+    return { ok: false, reason: "malformed" };
+  }
+  if (!(await crypto.subtle.verify("HMAC", key, signature, encoder.encode(parts[0])))) return { ok: false, reason: "bad-signature" };
+
+  const payload = decodeJsonPart(parts[0]);
+  if (typeof payload !== "object" || payload === null) return { ok: false, reason: "malformed" };
+  const { v, email, exp } = payload as Record<string, unknown>;
+  if (v !== 1 || typeof email !== "string" || email === "" || typeof exp !== "number" || !Number.isInteger(exp)) {
+    return { ok: false, reason: "malformed" };
+  }
+  if (exp * 1000 <= now.getTime()) return { ok: false, reason: "expired" };
+  return { ok: true, email };
 }
