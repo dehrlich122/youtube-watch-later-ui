@@ -63,6 +63,7 @@
 //   and are fetched again by the next pass (their details are kept). Nothing the user did is lost.
 // - Two writes to one key within a second are refused by KV ("429"); the KV store waits a second and tries once more.
 import { type ImportLog, isAwaitingClassification, type Library, type LibraryResponse, type Video, type YouTubeDetails } from "shared";
+import { DESCRIPTION_CHARS } from "./labeller";
 
 /** A library as stored without its archive: what every route but `POST /import` reads and writes. */
 export interface StoredList {
@@ -114,10 +115,23 @@ export interface AccountStore {
   saveLog(log: ImportLog): Promise<void>;
   /** The stored details of those of `ids` that have any, without descriptions. Ids with none are left out. */
   loadDetails(ids: Iterable<string>): Promise<Map<string, StoredDetails>>;
-  /** The descriptions of those of `ids` that have stored details (M4). Ids with none are left out. */
+  /**
+   * The descriptions of those of `ids` that have one kept, each cut to `cutDescription` (M4's labelling pass). A
+   * video whose details were saved keeps its description at least until it is labelled "done"; ids with none are left
+   * out.
+   */
   loadDescriptions(ids: Iterable<string>): Promise<Map<string, string>>;
-  /** Stores (adds or replaces) the details of each video in `details`; other videos' details are kept. */
+  /**
+   * Stores (adds or replaces) the details of each video in `details`, and its description cut to `cutDescription`;
+   * other videos' details are kept. When this store has loaded the list (`loadList`), the descriptions of the videos
+   * on it labelled "done" may be dropped (the KV store does it when that pays, the memory store every time).
+   */
   saveDetails(details: Map<string, YouTubeDetails>): Promise<void>;
+}
+
+/** A description as stored and read back: its first `DESCRIPTION_CHARS` characters, all the labeller is given. */
+export function cutDescription(description: string): string {
+  return description.length > DESCRIPTION_CHARS ? description.slice(0, DESCRIPTION_CHARS) : description;
 }
 
 /** The `GET /library` body for a stored list: what `libraryResponseText` serialises. */

@@ -310,16 +310,16 @@ describe("a pass YouTube fails", () => {
 });
 
 describe("the KV calls of a pass", () => {
-  it("are 3 reads and 3 writes", async () => {
+  it("are 4 reads and 3 writes", async () => {
     const world = kvWorld({ details: { aaa: sampleDetails(), bbb: sampleDetails() } });
     const store = await world.store();
     await seed(store, [storedVideo("aaa"), storedVideo("bbb"), storedVideo("ccc")]);
     world.kv.resetCounts();
     const { body } = await run(world.deps);
     expect(body).toMatchObject({ handled: 3, remaining: 0 });
-    expect(world.kv.reads).toBe(3);
+    expect(world.kv.reads).toBe(4);
     expect(world.kv.writes).toBe(3);
-    expect(world.kv.putLog.map(([key]) => key.split(":").slice(2).join(":"))).toEqual(["desc:0", "details", "list"]);
+    expect(world.kv.putLog.map(([key]) => key.split(":").slice(2).join(":"))).toEqual(["desc", "details", "list"]);
   });
 
   it("need no details read or write when YouTube knows none of the videos", async () => {
@@ -332,14 +332,14 @@ describe("the KV calls of a pass", () => {
     expect(world.kv.writes).toBe(1);
   });
 
-  it("stay at 3 and 3 for a full pass of 500", async () => {
+  it("stay at 4 and 3 for a full pass of 500", async () => {
     const ids = idsOf(ENRICH_PASS_SIZE + 20);
     const world = kvWorld({ details: new Map(ids.map((id) => [id, sampleDetails()])) });
     const store = await world.store();
     await seed(store, ids.map((id) => storedVideo(id)));
     world.kv.resetCounts();
     await run(world.deps);
-    expect(world.kv.reads).toBe(3);
+    expect(world.kv.reads).toBe(4);
     expect(world.kv.writes).toBe(3);
   });
 });

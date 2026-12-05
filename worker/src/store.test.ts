@@ -5,6 +5,7 @@ import { appendImportLogEntry, emptyImportLog, mergeImport, type Video, type You
 import { describe, expect, it } from "vitest";
 import { payloadOf, storedVideo, T0, T1 } from "../../shared/src/importTestBuilders";
 import { KV_RATE_LIMITED_MESSAGE, KvFake } from "./kvFake";
+import { DESCRIPTION_CHARS } from "./labeller";
 import { type AccountStore, accountKey, applyMarks, libraryResponseOf, type StoredList } from "./store";
 import { type KvBinding, openKvStore } from "./storeKv";
 import { createMemoryStores, openMemoryStore } from "./storeMemory";
@@ -220,6 +221,68 @@ describe.each([
     );
   });
 
+  it("keeps the first DESCRIPTION_CHARS characters of a description, all the labeller is given", async () => {
+    const store = await makeBacking().open(ALICE);
+    const long = `${"x".repeat(DESCRIPTION_CHARS - 1)}yz and more`;
+    await store.saveDetails(new Map([["aaa", detailsOf({ description: long })], ["bbb", detailsOf({ description: "" })]]));
+    expect(await store.loadDescriptions(["aaa", "bbb"])).toEqual(
+      new Map([
+        ["aaa", long.slice(0, DESCRIPTION_CHARS)],
+        ["bbb", ""],
+      ]),
+    );
+    expect((await store.loadDescriptions(["aaa"])).get("aaa")).toHaveLength(DESCRIPTION_CHARS);
+  });
+
+  it("reads the latest description of each of 100 videos after 120 saves", async () => {
+    const backing = makeBacking();
+    const store = await backing.open(ALICE);
+    for (let pass = 0; pass < 120; pass++) {
+      const batch = new Map([[`v${pass}`, detailsOf({ description: `first fetch in pass ${pass}` })]]);
+      if (pass >= 20) batch.set(`v${pass - 20}`, detailsOf({ description: `fetched again in pass ${pass}` }));
+      await store.saveDetails(batch);
+    }
+    const ids = Array.from({ length: 100 }, (_, n) => `v${n + 20}`);
+    const found = await (await backing.open(ALICE)).loadDescriptions(ids);
+    expect(found.size).toBe(100);
+    expect(found.get("v20")).toBe("fetched again in pass 40");
+    expect(found.get("v99")).toBe("fetched again in pass 119");
+    expect(found.get("v100")).toBe("first fetch in pass 100");
+  });
+
+  it("drops the descriptions of videos labelled done when an enrichment pass saves, and keeps every other", async () => {
+    const backing = makeBacking();
+    const first = await backing.open(ALICE);
+    await first.saveDetails(new Map(["aaa", "bbb", "ccc", "ddd"].map((id) => [id, detailsOf({ description: `About ${id}` })])));
+    await first.saveList(
+      listOf([
+        storedVideo("aaa", { enrichment: "found", classification: "done" }),
+        storedVideo("bbb", { enrichment: "found", classification: "done" }),
+        storedVideo("ccc", { enrichment: "found", classification: "failed" }),
+        storedVideo("ddd", { enrichment: "found" }),
+        storedVideo("eee"),
+      ]),
+    );
+    // The next enrichment pass: it loads the list, then saves what YouTube gave for "eee".
+    const pass = await backing.open(ALICE);
+    await pass.loadList();
+    await pass.saveDetails(new Map([["eee", detailsOf({ description: "About eee" })]]));
+    expect(await pass.loadDescriptions(["aaa", "bbb", "ccc", "ddd", "eee"])).toEqual(
+      new Map(["ccc", "ddd", "eee"].map((id) => [id, `About ${id}`])),
+    );
+    expect([...(await pass.loadDetails(["aaa", "bbb"])).keys()]).toEqual(["aaa", "bbb"]);
+  });
+
+  it("keeps every description when the list was not loaded first", async () => {
+    const backing = makeBacking();
+    const store = await backing.open(ALICE);
+    await store.saveDetails(new Map([["aaa", detailsOf({ description: "About aaa" })]]));
+    await store.saveList(listOf([storedVideo("aaa", { enrichment: "found", classification: "done" })]));
+    const later = await backing.open(ALICE);
+    await later.saveDetails(new Map([["bbb", detailsOf({ description: "About bbb" })]]));
+    expect((await later.loadDescriptions(["aaa", "bbb"])).size).toBe(2);
+  });
+
   it("keeps two accounts apart, and treats one email's spellings as one account", async () => {
     const backing = makeBacking();
     const alice = await backing.open(ALICE);
@@ -255,9 +318,76 @@ describe("the KV-backed store alone", () => {
     const prefix = await accountKey(ALICE);
     expect(prefix).toMatch(/^a:[0-9a-f]{64}$/);
     expect(kv.keys()).toEqual(
-      ["details", "desc:0", "list", "marks"].map((name) => `${prefix}:${name}`).sort(),
+      ["details", "desc", "list", "marks"].map((name) => `${prefix}:${name}`).sort(),
     );
     expect(kv.keys().join()).not.toContain("alice");
+  });
+
+  describe("descriptions stored under the layout before M4 (desc:<n> chunks counted by the details' metadata)", () => {
+    const LONG = `${"o".repeat(DESCRIPTION_CHARS)}, then more than the labeller is given`;
+
+    /** The old layout by hand: two chunks of full descriptions, "bbb" fetched twice, the details counting 2. */
+    async function oldLayout() {
+      const kv = new KvFake();
+      const prefix = await accountKey(ALICE);
+      const { description: _a, ...stored } = detailsOf();
+      await kv.put(`${prefix}:desc:0`, JSON.stringify({ aaa: LONG, bbb: "bbb, first fetch" }));
+      await kv.put(`${prefix}:desc:1`, JSON.stringify({ bbb: "bbb, second fetch", ccc: "About ccc" }));
+      await kv.put(`${prefix}:details`, JSON.stringify({ aaa: stored, bbb: stored, ccc: stored }), { metadata: { chunks: 2 } });
+      kv.resetCounts();
+      return { kv, prefix };
+    }
+
+    const EXPECTED = new Map([
+      ["aaa", LONG.slice(0, DESCRIPTION_CHARS)],
+      ["bbb", "bbb, second fetch"],
+      ["ccc", "About ccc"],
+    ]);
+
+    it("reads them as they are, cut to DESCRIPTION_CHARS, the later chunk winning", async () => {
+      const { kv } = await oldLayout();
+      expect(await (await openKvStore(kv, ALICE, 0)).loadDescriptions(["aaa", "bbb", "ccc", "zzz"])).toEqual(EXPECTED);
+      // desc (absent), the details' metadata, and each chunk: only until the next enrichment pass stores something.
+      expect(kv.reads).toBe(4);
+    });
+
+    it("folds them into desc at the next save, after which a read costs 1", async () => {
+      const { kv, prefix } = await oldLayout();
+      await (await openKvStore(kv, ALICE, 0)).saveDetails(new Map([["ddd", detailsOf({ description: "About ddd" })]]));
+      expect((await kv.getWithMetadata(`${prefix}:details`, "text")).metadata).toBeNull();
+      kv.resetCounts();
+      const found = await (await openKvStore(kv, ALICE, 0)).loadDescriptions(["aaa", "bbb", "ccc", "ddd"]);
+      expect(found).toEqual(new Map([...EXPECTED, ["ddd", "About ddd"]]));
+      expect(kv.reads).toBe(1);
+    });
+
+    it("stays right when that save is cut off between its two writes, and when it is made again", async () => {
+      const { kv, prefix } = await oldLayout();
+      // KV takes the desc write, then fails the details write: the details still count the old chunks.
+      const cutOff: KvBinding = {
+        get: (key, type) => kv.get(key, type),
+        getWithMetadata: (key, type) => kv.getWithMetadata(key, type),
+        put: async (key, value, options) => {
+          if (key.endsWith(":details")) throw new Error("KV PUT failed: 503");
+          await kv.put(key, value, options);
+        },
+      };
+      const refetched = new Map([
+        ["bbb", detailsOf({ description: "bbb, third fetch" })],
+        ["ddd", detailsOf({ description: "About ddd" })],
+      ]);
+      await expect((await openKvStore(cutOff, ALICE, 0)).saveDetails(refetched)).rejects.toThrow("503");
+      expect((await kv.getWithMetadata(`${prefix}:details`, "text")).metadata).toEqual({ chunks: 2 });
+      const after = new Map([...EXPECTED, ["bbb", "bbb, third fetch"], ["ddd", "About ddd"]]);
+      expect(await (await openKvStore(kv, ALICE, 0)).loadDescriptions(after.keys())).toEqual(after);
+
+      // The pass is made again (its videos are still waiting on the list): desc is kept, the old chunks are not
+      // read or added again, so they cannot bring back the second fetch of "bbb".
+      kv.resetCounts();
+      await (await openKvStore(kv, ALICE, 0)).saveDetails(refetched);
+      expect(kv.reads).toBe(2);
+      expect(await (await openKvStore(kv, ALICE, 0)).loadDescriptions(after.keys())).toEqual(after);
+    });
   });
 
   it("tries a write that KV refused for the same-key rate once more, and succeeds", async () => {
@@ -359,13 +489,57 @@ describe("the KV-backed store alone", () => {
       expect(kv.reads).toBe(5);
     });
 
-    it("POST /enrich: 3 reads (list, marks, details) and 3 writes (desc chunk, details, list)", async () => {
+    it("POST /enrich: 4 reads (list, marks, details, desc) and 3 writes (desc, details, list)", async () => {
       const { kv, store } = await seeded();
       await store.loadList();
       await store.saveDetails(new Map([["bbb", detailsOf()]]));
       await store.saveList(listOf(THREE));
-      expect([kv.reads, kv.writes]).toEqual([3, 3]);
-      expect(kv.putLog.map(([key]) => key.split(":").slice(2).join(":"))).toEqual(["desc:1", "details", "list"]);
+      expect([kv.reads, kv.writes]).toEqual([4, 3]);
+      expect(kv.putLog.map(([key]) => key.split(":").slice(2).join(":"))).toEqual(["desc", "details", "list"]);
+    });
+
+    it("POST /enrich that compacts the descriptions: still 4 reads and 3 writes", async () => {
+      const { kv, store } = await seeded();
+      const labelled = listOf([storedVideo("aaa", { enrichment: "found", classification: "done" }), storedVideo("bbb")]);
+      await store.saveList(labelled);
+      kv.resetCounts();
+      const pass = await openKvStore(kv, ALICE, 0);
+      await pass.loadList();
+      await pass.saveDetails(new Map([["bbb", detailsOf()]]));
+      await pass.saveList(labelled);
+      expect([kv.reads, kv.writes]).toEqual([4, 3]);
+      const text = (await kv.get(`${await accountKey(ALICE)}:desc`, "text")) as string;
+      expect(JSON.parse(text)).toEqual([{ bbb: detailsOf().description }]);
+    });
+
+    it("POST /classify (M4-3): 6 reads (list, marks, details, desc, then list and marks again) and 1 write (list)", async () => {
+      const { kv, store } = await seeded();
+      const list = (await store.loadList()) as StoredList;
+      const ids = list.videos.map((video) => video.id);
+      await store.loadDetails(ids);
+      await store.loadDescriptions(ids);
+      // The model answers; the pass reads the list again and applies the labels by id.
+      const fresh = (await store.loadList()) as StoredList;
+      await store.saveList(fresh);
+      expect([kv.reads, kv.writes]).toEqual([6, 1]);
+    });
+
+    it("reading descriptions: 1 read, however many times details were saved", async () => {
+      const { kv, open } = kvBacking();
+      const saver = await open(ALICE);
+      // 120 saves of 5 videos each; every tenth save fetches an earlier video again.
+      for (let pass = 0; pass < 120; pass++) {
+        const batch = new Map(Array.from({ length: 5 }, (_, i) => [`v${pass}-${i}`, detailsOf({ description: `pass ${pass} video ${i}` })]));
+        if (pass % 10 === 9) batch.set("v0-0", detailsOf({ description: `again in pass ${pass}` }));
+        await saver.saveDetails(batch);
+      }
+      const ids = Array.from({ length: 100 }, (_, n) => `v${n * 6 % 120}-${n % 5}`);
+      kv.resetCounts();
+      const found = await (await open(ALICE)).loadDescriptions(ids);
+      expect(kv.reads).toBe(1);
+      expect(found.size).toBe(new Set(ids).size);
+      expect(found.get("v0-0")).toBe("again in pass 119");
+      expect(found.get("v42-2")).toBe("pass 42 video 2");
     });
 
     it("POST /enrich with nothing to store: no write", async () => {
