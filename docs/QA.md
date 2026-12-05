@@ -189,6 +189,8 @@ Worker without the CPU error the spec warned of. One finding, QA-006.
     language YouTube gives. A later milestone if wanted.
   - The other QA1 questions (the summary on cards, a second try for skipped videos, the format list, how often a
     label is wrong) got no remark; they stay as the spec has them. No video on her list was skipped.
+- **Fixed** in `30b86af` (2026-12-05): the new list, and a version on each video's labels so everything stored is
+  labelled again by the ordinary loop (`docs/M4/M4.md`, "M4-7"). Awaiting retest.
 
 <!-- One section per QA round:
 
