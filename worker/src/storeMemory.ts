@@ -1,6 +1,6 @@
 // An in-memory `AccountStore` for handler tests: the same behaviour as `storeKv.ts` (both pass `store.test.ts`), with
 // no JSON text and no KV calls. Each `MemoryStores` holds any number of accounts, kept apart by `accountKey`.
-import { emptyImportLog, type ImportLog, type Video } from "shared";
+import { emptyImportLog, type ImportLog, isClassifiedUnderCurrentList, type Video } from "shared";
 import {
   type AccountStore,
   accountKey,
@@ -86,7 +86,7 @@ export async function openMemoryStore(stores: MemoryStores, email: string): Prom
     },
     async saveDetails(details) {
       if (details.size === 0) return;
-      for (const video of listRead?.videos ?? []) if (video.classification === "done") own.descriptions.delete(video.id);
+      for (const video of listRead?.videos ?? []) if (video.classification === "done" && isClassifiedUnderCurrentList(video)) own.descriptions.delete(video.id);
       for (const [id, { description, ...rest }] of details) {
         own.details.set(id, structuredClone(rest));
         own.descriptions.set(id, cutDescription(description));

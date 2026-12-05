@@ -89,7 +89,8 @@ export interface LibraryResponse {
   /** Videos on the list without `enrichment`: what `POST /enrich` still has to fetch. 0 when `library` is absent. */
   awaitingEnrichment: number;
   /**
-   * Videos on the list waiting for labels (`isAwaitingClassification`: `enrichment` "found", no `classification`):
+   * Videos on the list waiting for labels (`isAwaitingClassification`: `enrichment` "found", no `classification`
+   * under the current `LABELS_VERSION`):
    * what `POST /classify` still has to label. 0 when `library` is absent. On opening, the app starts labelling when
    * this is above 0 (after details, when `awaitingEnrichment` is above 0 too). A video that is `unavailable` is not
    * counted (it waits again if it comes back).

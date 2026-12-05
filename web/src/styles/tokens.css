@@ -3,8 +3,8 @@
  * the device asks for it. Component styles use these variables and never raw values.
  *
  * Genre colours: one per genre, the same in both themes. The variable name is `--genre-` followed by the genre
- * in lower case with every run of other characters turned into one hyphen ("Science & Nature" is
- * `--genre-science-nature`, "How-to" is `--genre-how-to`). Each takes `--color-on-genre` text at 4.5:1 or more and
+ * in lower case with every run of other characters turned into one hyphen ("Art, Books & Culture" is
+ * `--genre-art-books-culture`, "Film & TV" is `--genre-film-tv`). Each takes `--color-on-genre` text at 4.5:1 or more and
  * stands out from both page backgrounds at 3:1 or more (checked by web/src/lib/contract.test.ts).
  */
 
@@ -24,25 +24,27 @@
   --color-banner-text: #3a2f0b;
   --color-on-genre: #ffffff;
 
-  --genre-science-nature: #2e7d32;
-  --genre-technology: #1e6fd9;
+  --genre-productivity-planning: #5f7a1f;
+  --genre-psychology-mental-health: #8a5fa8;
+  --genre-philosophy: #4a6bb8;
+  --genre-mindset-manifestation: #b0338a;
+  --genre-german-learning: #8a6d00;
+  --genre-daily-life-vlogs: #a6563f;
+  --genre-travel-places: #0b74b8;
+  --genre-cities-urban-planning: #5a6b8c;
   --genre-history: #8d5a2b;
-  --genre-politics-society: #5a6b8c;
-  --genre-business-finance: #18795f;
-  --genre-arts-design: #b0338a;
-  --genre-music: #7b4fd6;
-  --genre-film-tv: #c0392b;
-  --genre-gaming: #4459c6;
-  --genre-comedy: #b35600;
+  --genre-art-books-culture: #8e44ad;
+  --genre-painting-drawing: #00796b;
   --genre-food-cooking: #c74a1f;
   --genre-health-fitness: #0f7f86;
-  --genre-travel: #0b74b8;
-  --genre-diy-crafts: #9a6a00;
-  --genre-home-garden: #5f7a1f;
-  --genre-how-to: #5b5bd6;
-  --genre-personal-development: #c23b64;
-  --genre-sports: #087a9e;
-  --genre-news: #6d5f9a;
+  --genre-money-finance: #2e7d32;
+  --genre-math-data: #5560c9;
+  --genre-tech-apps: #1e6fd9;
+  --genre-comedy: #b35600;
+  --genre-news-society: #6d5f9a;
+  --genre-music-relaxation: #7b4fd6;
+  --genre-film-tv: #c0392b;
+  --genre-kids: #d1306a;
   --genre-other: #6b6b78;
 
   --space-1: 0.25rem;

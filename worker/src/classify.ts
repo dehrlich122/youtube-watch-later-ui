@@ -1,6 +1,6 @@
 // `POST /classify`, one labelling pass (M4-3). The shapes are in shared/src/api.ts (`ClassifyResponse`), the labeller's
 // in worker/src/labeller.ts.
-import { type ClassifyNext, type ClassifyResponse, isAwaitingClassification, type Video } from "shared";
+import { type ClassifyNext, type ClassifyResponse, isAwaitingClassification, LABELS_VERSION, type Video } from "shared";
 import type { AccountContext } from "./deps";
 import { errorResponse, jsonResponse } from "./errors";
 import { categoryName, type LabelInput, type Labeller, type LabelResult, VIDEOS_PER_LABEL_CALL, type VideoLabels } from "./labeller";
@@ -102,8 +102,8 @@ function applyResult(videos: readonly Video[], batchIds: ReadonlySet<string>, la
   return videos.map((video) => {
     if (!batchIds.has(video.id) || !isAwaitingClassification(video)) return video;
     const given = labels.get(video.id);
-    if (given !== undefined) return { ...video, ...given, classification: "done" };
-    const failed: Video = { ...video, classification: "failed" };
+    if (given !== undefined) return { ...video, ...given, classification: "done", labelsVersion: LABELS_VERSION };
+    const failed: Video = { ...video, classification: "failed", labelsVersion: LABELS_VERSION };
     for (const field of LABEL_FIELDS) delete failed[field];
     return failed;
   });

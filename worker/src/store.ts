@@ -48,8 +48,9 @@
 //   labelled "done" at the last compaction. `saveDetails` adds its piece by splicing text onto the stored value, with
 //   no parse. It compacts the value to one piece, in that same write, only when this store loaded the list in this
 //   request and the videos labelled "done" since the last compaction are at least half of `entries`, or the text
-//   has reached 8 MiB. Compaction drops only "done" videos' descriptions: "failed" ones stay in case they get a
-//   second try, and videos off the list stay because they may come back from the archive.
+//   has reached 8 MiB. Compaction drops only the descriptions of videos labelled "done" under the current
+//   `LABELS_VERSION` (one labelled under an older list waits again and keeps its own): "failed" ones stay in case they
+//   get a second try, and videos off the list stay because they may come back from the archive.
 // - Old chunks (written before M4): `<account>:desc:<n>`, n = 0, 1, 2…, with the details' `{ chunks }` metadata
 //   counting them. While `desc` is absent the reader joins them (one read, plus one a chunk) and cuts each
 //   description on read; the next `saveDetails` folds them into `desc` by text. After that they are never read.
@@ -148,14 +149,15 @@ export interface AccountStore {
   loadDetails(ids: Iterable<string>): Promise<Map<string, StoredDetails>>;
   /**
    * The descriptions of those of `ids` that have one kept, each cut to `cutDescription` (M4's labelling pass). A
-   * video whose details were saved keeps its description at least until it is labelled "done"; ids with none are left
-   * out.
+   * video whose details were saved keeps its description at least until it is labelled "done" under the current
+   * `LABELS_VERSION`; ids with none are left out.
    */
   loadDescriptions(ids: Iterable<string>): Promise<Map<string, string>>;
   /**
    * Stores (adds or replaces) the details of each video in `details`, and its description cut to `cutDescription`;
    * other videos' details are kept. When this store has loaded the list (`loadList`), the descriptions of the videos
-   * on it labelled "done" may be dropped (the KV store does it when that pays, the memory store every time).
+   * on it labelled "done" under the current `LABELS_VERSION` may be dropped (the KV store does it when that pays, the
+   * memory store every time).
    */
   saveDetails(details: Map<string, YouTubeDetails>): Promise<void>;
 }

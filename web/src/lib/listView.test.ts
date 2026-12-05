@@ -49,12 +49,12 @@ describe("availableGroups and availableSorts", () => {
 
 describe("resolveViewState", () => {
   it("returns the state unchanged when the list has every field", () => {
-    const chosen = state({ genres: ["Music"], formats: ["Essay"], group: "format", sort: "uploaded-oldest", search: "q" });
+    const chosen = state({ genres: ["Music & Relaxation"], formats: ["Essay"], group: "format", sort: "uploaded-oldest", search: "q" });
     expect(resolveViewState(chosen, ALL)).toEqual(chosen);
   });
 
   it("ignores a genre or format filter the list has no field for", () => {
-    const resolved = resolveViewState(state({ genres: ["Music"], formats: ["Essay"], search: "q", lengths: ["5-20"] }), BARE);
+    const resolved = resolveViewState(state({ genres: ["Music & Relaxation"], formats: ["Essay"], search: "q", lengths: ["5-20"] }), BARE);
     expect(resolved.genres).toEqual([]);
     expect(resolved.formats).toEqual([]);
     expect(resolved.search).toBe("q");
@@ -62,7 +62,7 @@ describe("resolveViewState", () => {
   });
 
   it("keeps a genre filter when the list has genres, and ignores only the format one", () => {
-    const resolved = resolveViewState(state({ genres: ["Music"], formats: ["Essay"] }), { ...BARE, genre: true });
+    const resolved = resolveViewState(state({ genres: ["Music & Relaxation"], formats: ["Essay"] }), { ...BARE, genre: true });
     expect(resolved.genres).toEqual(["Music"]);
     expect(resolved.formats).toEqual([]);
   });
@@ -89,7 +89,7 @@ describe("resolveViewState", () => {
   });
 
   it("does not change its input", () => {
-    const chosen = Object.freeze(state({ genres: ["Music"], group: "genre", sort: "uploaded-newest" }));
+    const chosen = Object.freeze(state({ genres: ["Music & Relaxation"], group: "genre", sort: "uploaded-newest" }));
     expect(() => resolveViewState(chosen, BARE)).not.toThrow();
     expect(chosen.genres).toEqual(["Music"]);
   });
@@ -112,8 +112,8 @@ describe("missingFieldsNote", () => {
 
 describe("a list that is only part labelled", () => {
   const videos = [
-    storedVideo("aaaaaaaaaaa", { genre: "Music", format: "Tutorial" }),
-    storedVideo("bbbbbbbbbbb", { genre: "Music", format: "Lecture & Talk" }),
+    storedVideo("aaaaaaaaaaa", { genre: "Music & Relaxation", format: "Tutorial" }),
+    storedVideo("bbbbbbbbbbb", { genre: "Music & Relaxation", format: "Lecture & Talk" }),
     storedVideo("ccccccccccc"),
   ];
 
@@ -122,7 +122,7 @@ describe("a list that is only part labelled", () => {
     expect(missingFieldsNote(present)).toBeNull();
     expect(availableGroups(present)).toContain("genre");
     expect(availableGroups(present)).toContain("format");
-    expect(resolveViewState(state({ group: "genre", genres: ["Music"] }), present)).toMatchObject({ group: "genre", genres: ["Music"] });
+    expect(resolveViewState(state({ group: "genre", genres: ["Music & Relaxation"] }), present)).toMatchObject({ group: "genre", genres: ["Music"] });
   });
 
   it("still lists the unlabelled videos, in a last section called \"No genre yet\"", () => {

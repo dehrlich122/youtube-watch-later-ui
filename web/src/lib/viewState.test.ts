@@ -25,14 +25,14 @@ describe("encodeViewState", () => {
   });
 
   it("repeats a choice field once per choice, in the order chosen", () => {
-    expect(encodeViewState(state({ genres: ["Music", "History"] }))).toBe("genre=Music&genre=History");
+    expect(encodeViewState(state({ genres: ["Music & Relaxation", "History"] }))).toBe("genre=Music&genre=History");
     expect(encodeViewState(state({ lengths: ["over-60", "under-5"] }))).toBe("length=over-60&length=under-5");
     expect(encodeViewState(state({ channelIds: ["UCb", "UCa"] }))).toBe("channel=UCb&channel=UCa");
   });
 
   it("writes the parameters in the documented order", () => {
     const full = state({
-      genres: ["Gaming"],
+      genres: ["Kids"],
       lengths: ["5-20"],
       formats: ["Vlog"],
       channelIds: ["UC1"],
@@ -49,7 +49,7 @@ describe("encodeViewState", () => {
   });
 
   it("encodes values as URLSearchParams does", () => {
-    expect(encodeViewState(state({ genres: ["Science & Nature"] }))).toBe("genre=Science+%26+Nature");
+    expect(encodeViewState(state({ genres: ["Math & Data"] }))).toBe("genre=Science+%26+Nature");
     expect(encodeViewState(state({ search: "a b&c=d" }))).toBe("q=a+b%26c%3Dd");
   });
 });
@@ -89,7 +89,7 @@ describe("decodeViewState", () => {
 
   it("drops genres, lengths and formats that are not in the lists", () => {
     expect(decodeViewState("genre=Nonsense&genre=Music&length=huge&length=under-5&format=Opera&format=Vlog")).toEqual(
-      state({ genres: ["Music"], lengths: ["under-5"], formats: ["Vlog"] }),
+      state({ genres: ["Music & Relaxation"], lengths: ["under-5"], formats: ["Vlog"] }),
     );
   });
 
@@ -141,7 +141,7 @@ describe("decodeViewState", () => {
     expect(a.lengths).not.toBe(DEFAULT_VIEW_STATE.lengths);
     expect(a.formats).not.toBe(DEFAULT_VIEW_STATE.formats);
     expect(a.channelIds).not.toBe(DEFAULT_VIEW_STATE.channelIds);
-    a.genres.push("Music");
+    a.genres.push("Music & Relaxation");
     expect(DEFAULT_VIEW_STATE.genres).toEqual([]);
     expect(decodeViewState("").genres).toEqual([]);
   });
@@ -194,7 +194,7 @@ describe("isValidMinutes", () => {
 describe("round trip", () => {
   const states: ViewState[] = [
     DEFAULT_VIEW_STATE,
-    state({ genres: ["Music", "History", "Science & Nature"] }),
+    state({ genres: ["Music & Relaxation", "History", "Math & Data"] }),
     state({ lengths: ["over-60", "under-5", "20-60", "5-20"] }),
     state({ formats: ["Podcast & Interview", "Lecture & Talk"] }),
     state({ channelIds: ["UCabc_-123", "UC with space", "UC&x=y"] }),
@@ -213,7 +213,7 @@ describe("round trip", () => {
     state({ minutes: 1 }),
     state({ minutes: 90 }),
     state({
-      genres: ["Gaming", "Comedy"],
+      genres: ["Kids", "Comedy"],
       lengths: ["5-20"],
       formats: ["Review"],
       channelIds: ["UC1", "UC2"],
