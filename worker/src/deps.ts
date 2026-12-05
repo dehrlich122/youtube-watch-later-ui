@@ -3,7 +3,8 @@
 // tests build their own with `openMemoryStore`, `scriptedYouTube`, `scriptedLabeller` and a fetch that never leaves
 // the machine.
 import type { Env } from "./env";
-import { type Labeller, PLACEHOLDER_LABELLER } from "./labeller";
+import { geminiLabellerFromEnv } from "./gemini";
+import type { Labeller } from "./labeller";
 import type { AccountStore } from "./store";
 import { openKvStore } from "./storeKv";
 import { createYouTubeClient, type YouTubeClient } from "./youtube";
@@ -44,8 +45,8 @@ export function liveDeps(env: Env): Deps {
     now: () => new Date(),
     openStore: (email) => openKvStore(env.STORE, email),
     youtube: createYouTubeClient({ apiBase: env.YOUTUBE_API_BASE, apiKey: env.YOUTUBE_API_KEY }, fetch),
-    // Until the real client exists (M4), a labeller that is always busy: no video is ever marked "failed" without one.
-    labeller: PLACEHOLDER_LABELLER,
+    // With no GEMINI_API_KEY set it still exists: it answers `refused` without a request.
+    labeller: geminiLabellerFromEnv(env, fetch),
     fetcher: fetch,
   };
 }
