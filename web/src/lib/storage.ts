@@ -107,7 +107,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** A `StoredLibrary` of a schema this version reads, with a list whose videos have at least the fields every view needs. */
-function isStoredLibrary(value: unknown): value is StoredLibrary {
+export function isStoredLibrary(value: unknown): value is StoredLibrary {
   if (!isRecord(value) || !Number.isInteger(value.schema) || (value.schema as number) < 1) return false;
   const library = value.library;
   if (!isRecord(library) || typeof library.updatedAt !== "string") return false;
