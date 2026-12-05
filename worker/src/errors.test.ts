@@ -1,6 +1,6 @@
 import { API_ERROR_CODES, API_ERROR_STATUS, type ApiError } from "shared";
 import { describe, expect, it } from "vitest";
-import { errorResponse, jsonResponse, NotBuiltError, notBuilt } from "./errors";
+import { errorResponse, jsonResponse } from "./errors";
 
 describe("errorResponse", () => {
   it.each(API_ERROR_CODES)("answers %s with its status and an ApiError body as JSON", async (code) => {
@@ -39,20 +39,5 @@ describe("jsonResponse", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toContain("application/json");
     expect(await response.json()).toEqual({ ok: true });
-  });
-});
-
-describe("notBuilt and NotBuiltError", () => {
-  it("answers internal, naming the package", async () => {
-    const response = notBuilt("M3-9");
-    expect(response.status).toBe(API_ERROR_STATUS.internal);
-    expect(((await response.json()) as ApiError).message).toContain("M3-9");
-  });
-
-  it("is an Error that names its package", () => {
-    const error = new NotBuiltError("M3-9");
-    expect(error).toBeInstanceOf(Error);
-    expect(error.name).toBe("NotBuiltError");
-    expect(error.message).toContain("M3-9");
   });
 });

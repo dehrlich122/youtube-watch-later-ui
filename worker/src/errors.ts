@@ -27,16 +27,3 @@ export function errorResponse(code: ApiErrorCode, message = DEFAULT_MESSAGES[cod
 export function jsonResponse(body: unknown): Response {
   return Response.json(body, { status: 200 });
 }
-
-/** The answer of a route whose package has not been built yet: `internal`, naming the package. */
-export function notBuilt(packageId: string): Response {
-  return errorResponse("internal", `Not built yet (${packageId}).`);
-}
-
-/** The error a sign-in function throws until `M3-1` builds it; the router turns it into `internal`. */
-export class NotBuiltError extends Error {
-  constructor(packageId: string) {
-    super(`Not built yet (${packageId}).`);
-    this.name = "NotBuiltError";
-  }
-}

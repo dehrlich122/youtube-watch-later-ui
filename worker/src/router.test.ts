@@ -315,12 +315,6 @@ describe("a handler that fails", () => {
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe(SITE);
     expect(JSON.stringify(await errorOf(response))).not.toContain("secret detail");
   });
-
-  it("answers internal, from the real handlers, for a route whose package is not built yet", async () => {
-    const response = await handleRequest(request("GET", "/library", { token: "good" }), deps());
-    expect(response.status).toBe(500);
-    expect((await errorOf(response)).code).toBe("internal");
-  });
 });
 
 describe("the Worker's fetch", () => {
