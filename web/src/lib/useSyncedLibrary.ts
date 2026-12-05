@@ -7,9 +7,9 @@
 // and whatever they answer is dropped. The token is only ever in the scope's `ApiContext`, which builds the request
 // header; it is never stored, logged, returned or put in a message.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type ExportPayload, type ImportLog, type ImportSummary, type ImportVia, type Library, validateExportPayload } from "shared";
+import { type ExportPayload, type ImportLog, type ImportSummary, type ImportVia, type Library, type Video, type VideoPatch, validateExportPayload } from "shared";
 import type { ApiResult } from "./apiClient";
-import { type ApiContext, applyEnriched, fetchLibrary, fetchLog as fetchLogCall, runEnrichment, sendImport } from "./libraryApi";
+import { type ApiContext, applyEnriched, applyMarks, fetchLibrary, fetchLog as fetchLogCall, type PendingMark, runEnrichment, sendImport, sendMark } from "./libraryApi";
 import { clearLibraryCopy, COPY_STORAGE_KEY, copyOf, loadLibraryCopy, saveLibraryCopy } from "./libraryCopy";
 import type { KeyValueStore } from "./storage";
 
@@ -33,6 +33,9 @@ export type SyncOutcome =
   | { ok: true; library: Library; first: boolean; summary: ImportSummary }
   | { ok: false; kind: "not-json" | "invalid" | "signed-out" | "not-sent"; reasons: string[] };
 
+/** What `mark` says: the video as the Worker now stores it, or why the mark did not hold (the person's choice stays undone). */
+export type MarkOutcome = { ok: true; video: Video } | { ok: false; message: string };
+
 export interface SyncedLibrary {
   /** The list to show; null when signed out, when the account has never imported, or before anything is known (see `load`). */
   library: Library | null;
@@ -52,6 +55,8 @@ export interface SyncedLibrary {
   fetchLog: () => Promise<ApiResult<ImportLog>>;
   /** Asks the Worker for the list again. */
   refresh: () => Promise<void>;
+  /** Sets watched and/or hidden on one video: the list changes at once, and goes back if the Worker refuses. Marks on one video are sent in the order made. */
+  mark: (id: string, patch: VideoPatch) => Promise<MarkOutcome>;
 }
 
 export interface UseSyncedLibraryArgs {
@@ -83,6 +88,12 @@ interface Scope {
   publish: (model: Model) => void;
   onUnauthenticated: () => void;
   model: Model;
+  /** The list as the Worker last said it. `model.library` is this with `pending` laid over it. */
+  base: Library | null;
+  /** Marks made and not yet answered, in the order made. Laid over every list the scope adopts. */
+  pending: PendingMark[];
+  /** The last request of each video's marks, so the next mark on that video waits for it. */
+  chains: Map<string, Promise<void>>;
   cancelled: boolean;
   /** Raised by every change of the list; an answer to an older request than the latest change is dropped. */
   version: number;
@@ -109,6 +120,12 @@ function change(scope: Scope, patch: Partial<Model>): void {
   scope.publish(scope.model);
 }
 
+/** Takes `base` as the list the Worker last said, and shows it with the pending marks over it. */
+function show(scope: Scope, base: Library | null, patch: Partial<Model> = {}): void {
+  scope.base = base;
+  change(scope, { ...patch, library: base && applyMarks(base, scope.pending) });
+}
+
 function keepCopy(scope: Scope): void {
   saveLibraryCopy(scope.store, copyOf(scope.email, scope.model.library ?? undefined, scope.model.awaiting));
 }
@@ -125,7 +142,7 @@ function dropSession(scope: Scope): void {
 /** Takes the Worker's list as the list, keeps the copy, and runs the loop while videos wait (unless told not to). */
 function adopt(scope: Scope, library: Library | undefined, awaiting: number, startLoop: boolean): void {
   scope.version++;
-  change(scope, { library: library ?? null, awaiting: library ? awaiting : 0, load: { kind: "ready" }, refreshing: scope.loading > 0 });
+  show(scope, library ?? null, { awaiting: library ? awaiting : 0, load: { kind: "ready" }, refreshing: scope.loading > 0 });
   keepCopy(scope);
   if (startLoop) void enrich(scope);
 }
@@ -161,8 +178,7 @@ async function enrich(scope: Scope): Promise<void> {
     shouldStop: () => scope.cancelled,
     onPass: (pass) => {
       scope.version++;
-      const library = scope.model.library && applyEnriched(scope.model.library, pass.videos);
-      change(scope, { library, awaiting: pass.remaining, enrichment: { kind: "running", done: pass.done, total } });
+      show(scope, scope.base && applyEnriched(scope.base, pass.videos), { awaiting: pass.remaining, enrichment: { kind: "running", done: pass.done, total } });
       keepCopy(scope);
     },
   });
@@ -200,6 +216,55 @@ async function importList(scope: Scope | null, value: unknown, via: ImportVia): 
   return { ok: true, library, first, summary };
 }
 
+const MARK_SIGNED_OUT_REASON = "You are signed out. Sign in to mark videos.";
+const MARK_NOT_ON_LIST_REASON = "That video is not on your list.";
+const MARK_NOTHING_REASON = "Nothing to change.";
+
+/** Runs `task` once the task before it for the same video has settled; other videos do not wait. `task` never throws. */
+function inOrderFor<T>(scope: Scope, id: string, task: () => Promise<T>): Promise<T> {
+  const result = (scope.chains.get(id) ?? Promise.resolve()).then(task);
+  const tail = result.then(() => undefined);
+  scope.chains.set(id, tail);
+  void tail.then(() => {
+    if (scope.chains.get(id) === tail) scope.chains.delete(id);
+  });
+  return result;
+}
+
+/**
+ * Marks one video: the list shows it at once (the mark is laid over every list adopted until the Worker answers), then
+ * `PATCH /video/:id` goes out, after any earlier mark on the same video. A refusal takes the mark off again, so the
+ * fields show what the Worker last said.
+ */
+async function markVideo(scope: Scope | null, id: string, patch: VideoPatch): Promise<MarkOutcome> {
+  if (!scope || scope.cancelled) return { ok: false, message: MARK_SIGNED_OUT_REASON };
+  const set: VideoPatch = {};
+  if (typeof patch.watched === "boolean") set.watched = patch.watched;
+  if (typeof patch.hidden === "boolean") set.hidden = patch.hidden;
+  if (set.watched === undefined && set.hidden === undefined) return { ok: false, message: MARK_NOTHING_REASON };
+  if (!scope.base?.videos.some((video) => video.id === id)) return { ok: false, message: MARK_NOT_ON_LIST_REASON };
+  const mark: PendingMark = { id, patch: set };
+  scope.pending.push(mark);
+  show(scope, scope.base);
+  keepCopy(scope);
+  const result = await inOrderFor(scope, id, async () => (scope.cancelled ? null : sendMark(scope.ctx, id, set)));
+  scope.pending = scope.pending.filter((other) => other !== mark);
+  if (scope.cancelled || result === null) return { ok: false, message: MARK_SIGNED_OUT_REASON };
+  if (!result.ok) {
+    if (result.error.code === "unauthenticated") dropSession(scope);
+    else {
+      show(scope, scope.base);
+      keepCopy(scope);
+    }
+    return { ok: false, message: result.error.message };
+  }
+  // A request for the list sent before this answer may carry the old marks: its answer is dropped.
+  if (scope.loading > 0) scope.version++;
+  show(scope, scope.base && applyEnriched(scope.base, [result.value]));
+  keepCopy(scope);
+  return { ok: true, video: result.value };
+}
+
 export function useSyncedLibrary({ store, baseUrl, session, fetchFn, onUnauthenticated }: UseSyncedLibraryArgs): SyncedLibrary {
   const email = session?.email ?? null;
   const token = session?.token ?? null;
@@ -230,12 +295,16 @@ export function useSyncedLibrary({ store, baseUrl, session, fetchFn, onUnauthent
       publish: setModel,
       onUnauthenticated: () => unauthRef.current(),
       model: initialModel(store, email),
+      base: null,
+      pending: [],
+      chains: new Map(),
       cancelled: false,
       version: 0,
       loading: 0,
       looping: false,
       rerun: false,
     };
+    scope.base = scope.model.library;
     scopeRef.current = scope;
     void load(scope);
 
@@ -245,7 +314,7 @@ export function useSyncedLibrary({ store, baseUrl, session, fetchFn, onUnauthent
       const copy = loadLibraryCopy(store, email);
       if (!copy || scope.cancelled) return;
       scope.version++;
-      change(scope, { library: copy.library ?? null, awaiting: copy.awaitingEnrichment, load: scope.model.load.kind === "loading" ? { kind: "ready" } : scope.model.load });
+      show(scope, copy.library ?? null, { awaiting: copy.awaitingEnrichment, load: scope.model.load.kind === "loading" ? { kind: "ready" } : scope.model.load });
     };
     window.addEventListener("storage", follow);
     return () => {
@@ -276,6 +345,7 @@ export function useSyncedLibrary({ store, baseUrl, session, fetchFn, onUnauthent
     const scope = scopeRef.current;
     if (scope) await load(scope);
   }, []);
+  const mark = useCallback((id: string, patch: VideoPatch) => markVideo(scopeRef.current, id, patch), []);
   const retryEnrichment = useCallback(() => {
     const scope = scopeRef.current;
     if (scope && !scope.looping) void enrich(scope);
@@ -292,5 +362,6 @@ export function useSyncedLibrary({ store, baseUrl, session, fetchFn, onUnauthent
     receiveText,
     fetchLog,
     refresh,
+    mark,
   };
 }

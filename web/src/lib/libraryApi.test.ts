@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyEnriched, type ApiContext, fetchLibrary, fetchLog, MAX_ENRICH_PASSES, runEnrichment, runEnrichPass, sendImport } from "./libraryApi";
+import { applyEnriched, applyMarks, type ApiContext, fetchLibrary, fetchLog, MAX_ENRICH_PASSES, runEnrichment, runEnrichPass, sendImport, sendMark } from "./libraryApi";
 import { libraryOf, payloadOf, storedVideo } from "./importTestBuilders";
 
 const BASE = "https://worker.example.com";
@@ -65,6 +65,50 @@ describe("the four calls", () => {
     const dead = await fetchLibrary(scripted("network-error").ctx);
     expect(dead.ok).toBe(false);
     if (!dead.ok) expect(dead.error.message).toMatch(/Could not reach the server/);
+  });
+});
+
+describe("sendMark", () => {
+  it("PATCH /video/<encoded id> with the patch as JSON and the session header, and hands back the stored video", async () => {
+    const stored = video("a b/c", { watched: true });
+    const { ctx, seen } = scripted({ body: stored });
+    const result = await sendMark(ctx, "a b/c", { watched: true });
+    expect(result).toEqual({ ok: true, value: stored });
+    expect(seen[0].url).toBe(`${BASE}/video/a%20b%2Fc`);
+    expect(seen[0].init.method).toBe("PATCH");
+    expect(JSON.parse(seen[0].init.body as string)).toEqual({ watched: true });
+    expect(seen[0].init.headers).toEqual({ "Content-Type": "application/json", Authorization: `Bearer ${TOKEN}` });
+  });
+
+  it("hands back a refusal as it is, and a dead network as a message", async () => {
+    const refused = scripted({ status: 404, body: { code: "not-found", message: "That video is not on your list." } });
+    expect(await sendMark(refused.ctx, "a", { hidden: true })).toEqual({ ok: false, status: 404, error: { code: "not-found", message: "That video is not on your list." } });
+    const dead = await sendMark(scripted("network-error").ctx, "a", { hidden: true });
+    expect(dead.ok).toBe(false);
+  });
+});
+
+describe("applyMarks", () => {
+  it("lays each mark over its video in order (a later one wins), leaves the rest and the input alone", () => {
+    const library = libraryOf([video("a"), video("b"), video("c")], { archive: [video("z")] });
+    const before = JSON.stringify(library);
+    const result = applyMarks(library, [
+      { id: "a", patch: { watched: true } },
+      { id: "b", patch: { hidden: true } },
+      { id: "a", patch: { watched: false, hidden: true } },
+      { id: "zzz", patch: { hidden: true } },
+    ]);
+    expect(result.videos.map((v) => [v.id, v.watched, v.hidden])).toEqual([["a", false, true], ["b", false, true], ["c", false, false]]);
+    expect(result.videos[2]).toBe(library.videos[2]);
+    expect(result.updatedAt).toBe(library.updatedAt);
+    expect(result.archive).toEqual(library.archive);
+    expect(JSON.stringify(library)).toBe(before);
+  });
+
+  it("returns the list itself when there is nothing to lay over, or only an id that is not on it", () => {
+    const library = libraryOf([video("a")]);
+    expect(applyMarks(library, [])).toBe(library);
+    expect(applyMarks(library, [{ id: "nope", patch: { watched: true } }])).toBe(library);
   });
 });
 
