@@ -1,7 +1,7 @@
 // One set of tests for the storage contract (`store.ts`), run against the KV-backed store (on `KvFake`) and the
 // in-memory store alike, so the one handlers' tests are built on cannot drift from the one that is deployed. The KV
 // store alone has the retry after a rate-limited write and the call counts the header comment of `store.ts` promises.
-import { appendImportLogEntry, emptyImportLog, mergeImport, type Video, type YouTubeDetails } from "shared";
+import { appendImportLogEntry, emptyImportLog, LABELS_VERSION, mergeImport, type Video, type YouTubeDetails } from "shared";
 import { describe, expect, it } from "vitest";
 import { payloadOf, storedVideo, T0, T1 } from "../../shared/src/importTestBuilders";
 import { KV_RATE_LIMITED_MESSAGE, KvFake } from "./kvFake";
@@ -79,14 +79,30 @@ describe.each([
     await store.saveList(
       listOf([
         storedVideo("aaa", { enrichment: "found" }),
-        storedVideo("bbb", { enrichment: "found", classification: "done" }),
-        storedVideo("ccc", { enrichment: "found", classification: "failed" }),
+        storedVideo("bbb", { enrichment: "found", classification: "done", labelsVersion: LABELS_VERSION }),
+        storedVideo("ccc", { enrichment: "found", classification: "failed", labelsVersion: LABELS_VERSION }),
         storedVideo("ddd", { enrichment: "not-found" }),
         storedVideo("eee"),
       ]),
     );
     const body = JSON.parse(await store.libraryResponseText());
     expect([body.awaitingEnrichment, body.awaitingClassification]).toEqual([1, 1]);
+  });
+
+  it("counts a video labelled under an older list as waiting for labels, and one labelled under the current list as not", async () => {
+    const store = await makeBacking().open(ALICE);
+    await store.saveList(
+      listOf([
+        storedVideo("aaa", { enrichment: "found", classification: "done" }), // no labelsVersion: the first list
+        storedVideo("bbb", { enrichment: "found", classification: "failed" }),
+        storedVideo("ccc", { enrichment: "found", classification: "done", labelsVersion: 1 }),
+        storedVideo("ddd", { enrichment: "found", classification: "done", labelsVersion: LABELS_VERSION }),
+        storedVideo("eee", { enrichment: "found", classification: "failed", labelsVersion: LABELS_VERSION }),
+        storedVideo("fff", { enrichment: "found", classification: "done", unavailable: true }),
+      ]),
+    );
+    const body = JSON.parse(await store.libraryResponseText());
+    expect(body.awaitingClassification).toBe(3);
   });
 
   it("keeps a list without lastImportedAt without one", async () => {
@@ -256,9 +272,9 @@ describe.each([
     await first.saveDetails(new Map(["aaa", "bbb", "ccc", "ddd"].map((id) => [id, detailsOf({ description: `About ${id}` })])));
     await first.saveList(
       listOf([
-        storedVideo("aaa", { enrichment: "found", classification: "done" }),
-        storedVideo("bbb", { enrichment: "found", classification: "done" }),
-        storedVideo("ccc", { enrichment: "found", classification: "failed" }),
+        storedVideo("aaa", { enrichment: "found", classification: "done", labelsVersion: LABELS_VERSION }),
+        storedVideo("bbb", { enrichment: "found", classification: "done", labelsVersion: LABELS_VERSION }),
+        storedVideo("ccc", { enrichment: "found", classification: "failed", labelsVersion: LABELS_VERSION }),
         storedVideo("ddd", { enrichment: "found" }),
         storedVideo("eee"),
       ]),
@@ -273,11 +289,33 @@ describe.each([
     expect([...(await pass.loadDetails(["aaa", "bbb"])).keys()]).toEqual(["aaa", "bbb"]);
   });
 
+  it("keeps the description of a video labelled done under an older list, which waits to be labelled again, and drops the current one's", async () => {
+    const backing = makeBacking();
+    const first = await backing.open(ALICE);
+    await first.saveDetails(new Map(["aaa", "bbb", "ccc", "ddd"].map((id) => [id, detailsOf({ description: `About ${id}` })])));
+    await first.saveList(
+      listOf([
+        storedVideo("aaa", { enrichment: "found", classification: "done" }), // no labelsVersion: the first list
+        storedVideo("bbb", { enrichment: "found", classification: "done", labelsVersion: 1 }),
+        storedVideo("ccc", { enrichment: "found", classification: "done", labelsVersion: LABELS_VERSION }),
+        storedVideo("ddd", { enrichment: "found", classification: "done", labelsVersion: LABELS_VERSION }),
+        storedVideo("eee"),
+      ]),
+    );
+    // A pass that loads the list and then saves details: it compacts (the KV store does when at least half of its
+    // four entries are newly done, as ccc and ddd are).
+    const pass = await backing.open(ALICE);
+    await pass.loadList();
+    await pass.saveDetails(new Map([["eee", detailsOf({ description: "About eee" })]]));
+    const kept = await (await backing.open(ALICE)).loadDescriptions(["aaa", "bbb", "ccc", "ddd", "eee"]);
+    expect(kept).toEqual(new Map(["aaa", "bbb", "eee"].map((id) => [id, `About ${id}`])));
+  });
+
   it("keeps every description when the list was not loaded first", async () => {
     const backing = makeBacking();
     const store = await backing.open(ALICE);
     await store.saveDetails(new Map([["aaa", detailsOf({ description: "About aaa" })]]));
-    await store.saveList(listOf([storedVideo("aaa", { enrichment: "found", classification: "done" })]));
+    await store.saveList(listOf([storedVideo("aaa", { enrichment: "found", classification: "done", labelsVersion: LABELS_VERSION })]));
     const later = await backing.open(ALICE);
     await later.saveDetails(new Map([["bbb", detailsOf({ description: "About bbb" })]]));
     expect((await later.loadDescriptions(["aaa", "bbb"])).size).toBe(2);
@@ -500,7 +538,7 @@ describe("the KV-backed store alone", () => {
 
     it("POST /enrich that compacts the descriptions: still 4 reads and 3 writes", async () => {
       const { kv, store } = await seeded();
-      const labelled = listOf([storedVideo("aaa", { enrichment: "found", classification: "done" }), storedVideo("bbb")]);
+      const labelled = listOf([storedVideo("aaa", { enrichment: "found", classification: "done", labelsVersion: LABELS_VERSION }), storedVideo("bbb")]);
       await store.saveList(labelled);
       kv.resetCounts();
       const pass = await openKvStore(kv, ALICE, 0);

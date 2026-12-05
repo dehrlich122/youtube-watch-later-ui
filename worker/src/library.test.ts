@@ -5,6 +5,7 @@ import {
   type ImportLogEntry,
   type ImportRequest,
   type ImportResponse,
+  LABELS_VERSION,
   type LibraryResponse,
   validateImportRequest,
   type Video,
@@ -194,7 +195,7 @@ describe.each([
         id: B,
         firstSeenAt: T0,
         enrichment: "found",
-        genre: "Technology",
+        genre: "Tech & Apps",
         summary: "An invented summary.",
       });
       expect(await (await kit.deps.openStore(ALICE)).loadArchive()).toEqual([]);
@@ -205,11 +206,22 @@ describe.each([
       const kit = makeKit();
       await importRows(kit, [{ id: A }, { id: B }, { id: C }], T0);
       await settle(kit, A, {});
-      await settle(kit, B, {}, { classification: "done" });
+      await settle(kit, B, {}, { classification: "done", labelsVersion: LABELS_VERSION });
       const body = await importRows(kit, [{ id: A }, { id: B }, { id: C }, { id: D }], T1);
       expect(body.awaitingEnrichment).toBe(2);
       expect(body.awaitingClassification).toBe(1);
       expect((await libraryOf(kit)).awaitingClassification).toBe(1);
+    });
+
+    it("counts a video labelled under an older list as waiting for labels, in the import and in GET /library", async () => {
+      const kit = makeKit();
+      await importRows(kit, [{ id: A }, { id: B }, { id: C }], T0);
+      await settle(kit, A, {}, { classification: "done" }); // no labelsVersion: labelled under the first list
+      await settle(kit, B, {}, { classification: "done", labelsVersion: LABELS_VERSION });
+      await settle(kit, C, {}, { classification: "failed" });
+      const body = await importRows(kit, [{ id: A }, { id: B }, { id: C }], T1);
+      expect(body.awaitingClassification).toBe(2);
+      expect((await libraryOf(kit)).awaitingClassification).toBe(2);
     });
 
     describe("a length YouTube gave and the page's row lacks", () => {

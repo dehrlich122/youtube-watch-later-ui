@@ -1,6 +1,6 @@
 // `POST /classify` against the stand-in labeller (`scriptedLabeller`) and the stores: the memory store for what a pass
 // does, the KV store on `KvFake` for how many KV calls it costs. Nothing reaches Gemini.
-import { type ApiError, type ClassifyResponse, type Video } from "shared";
+import { type ApiError, type ClassifyResponse, type Genre, LABELS_VERSION, type Video } from "shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { storedVideo, T0 } from "../../shared/src/importTestBuilders";
 import { handleClassify } from "./classify";
@@ -90,7 +90,7 @@ function labelsOf(video: Video | undefined) {
 
 describe("a pass with nothing to do", () => {
   it.each<[string, Video[] | null]>([
-    ["a list with nothing waiting", [waiting("aaa", { classification: "done" }), storedVideo("bbb"), waiting("ccc", { enrichment: "not-found", unavailable: true })]],
+    ["a list with nothing waiting", [waiting("aaa", { classification: "done", labelsVersion: LABELS_VERSION }), storedVideo("bbb"), waiting("ccc", { enrichment: "not-found", unavailable: true })]],
     ["an account that has never imported", null],
   ])("answers finished for %s, calling no one and writing nothing", async (_name, videos) => {
     const world = kvWorld();
@@ -170,8 +170,8 @@ describe("a pass that labels", () => {
     await seed(store, [
       storedVideo("gone", { enrichment: "not-found", unavailable: true }),
       storedVideo("plain"),
-      waiting("done", { classification: "done" }),
-      waiting("failed", { classification: "failed" }),
+      waiting("done", { classification: "done", labelsVersion: LABELS_VERSION }),
+      waiting("failed", { classification: "failed", labelsVersion: LABELS_VERSION }),
       waiting("hidden-away", { unavailable: true }),
       waiting("ok1"),
       waiting("ok2"),
@@ -183,6 +183,70 @@ describe("a pass that labels", () => {
     const videos = await stored(store);
     expect(videos.map((v) => v.classification)).toEqual([undefined, undefined, "done", "failed", undefined, "done", "done"]);
     expect(videos[3]).not.toHaveProperty("genre");
+  });
+
+  it("labels again every video labelled done under the old genre list, stores the new labels with the current version, and then has nothing left", async () => {
+    const world = kvWorld();
+    const store = await world.store;
+    // "Gaming" is a label from the old list: not a `Genre` any more, so it is cast here and nowhere else.
+    const old = (id: string) => waiting(id, { classification: "done", genre: "Gaming" as Genre, subTopics: ["old"], format: "Vlog", energy: "Light", summary: "Labelled before." });
+    await seed(store, [old("aaa"), old("bbb"), old("ccc")]);
+    await store.saveDetails(new Map([["bbb", sampleDetails({ description: "About bbb." })]]));
+    world.kv.resetCounts();
+
+    const first = (await run(world.deps)).body;
+    expect(world.labeller.calls).toEqual([["aaa", "bbb", "ccc"]]);
+    expect(first).toMatchObject({ handled: 3, remaining: 0, next: { action: "finished" } });
+    const videos = await stored(store);
+    for (const video of videos) {
+      expect(video).toMatchObject({ classification: "done", labelsVersion: LABELS_VERSION, ...stableLabels(video.id) });
+    }
+
+    world.kv.resetCounts();
+    expect((await run(world.deps)).body).toEqual({ handled: 0, remaining: 0, videos: [], next: { action: "finished" } });
+    expect(world.labeller.calls).toHaveLength(1);
+    expect(world.kv.writes).toBe(0);
+  });
+
+  it("sends a video marked failed under the old list again, and never one labelled under the current list", async () => {
+    const world = memoryWorld({ unanswered: ["bbb"] });
+    const store = await world.store;
+    await seed(store, [
+      waiting("aaa", { classification: "failed" }),
+      waiting("bbb", { classification: "failed" }),
+      waiting("ccc", { classification: "done", labelsVersion: LABELS_VERSION }),
+      waiting("ddd", { classification: "failed", labelsVersion: LABELS_VERSION }),
+    ]);
+    const { body } = await run(world.deps);
+    expect(world.labeller.calls).toEqual([["aaa", "bbb"]]);
+    expect(body).toMatchObject({ handled: 2, remaining: 0, next: { action: "finished" } });
+    const videos = await stored(store);
+    expect(videos.map((v) => [v.id, v.classification, v.labelsVersion])).toEqual([
+      ["aaa", "done", LABELS_VERSION],
+      ["bbb", "failed", LABELS_VERSION],
+      ["ccc", "done", LABELS_VERSION],
+      ["ddd", "failed", LABELS_VERSION],
+    ]);
+    // Failed under the current version: not sent again either.
+    await run(world.deps);
+    expect(world.labeller.calls).toHaveLength(1);
+  });
+
+  it("counts the old-version videos still waiting after a pass that labelled only a batch of them", async () => {
+    const ids = idsOf(150);
+    const world = memoryWorld();
+    const store = await world.store;
+    await seed(store, ids.map((id) => waiting(id, { classification: "done" })));
+    expect(JSON.parse(await store.libraryResponseText()).awaitingClassification).toBe(150);
+
+    const first = (await run(world.deps)).body;
+    expect([first.handled, first.remaining, first.next.action]).toEqual([100, 50, "more"]);
+    expect(JSON.parse(await store.libraryResponseText()).awaitingClassification).toBe(50);
+
+    const second = (await run(world.deps)).body;
+    expect([second.handled, second.remaining, second.next.action]).toEqual([50, 0, "finished"]);
+    expect(JSON.parse(await store.libraryResponseText()).awaitingClassification).toBe(0);
+    expect(world.labeller.calls.flat()).toEqual(ids);
   });
 
   it("marks a video the labeller left out as failed, with no label fields, and labels the others", async () => {
@@ -209,7 +273,7 @@ describe("a pass that labels", () => {
     await run(world.deps);
     const list = await store.loadList();
     expect(list).toMatchObject({ updatedAt: T0, lastImportedAt: "2026-01-02T00:00:00.000Z" });
-    expect(list?.videos[0]).toEqual({ ...before, ...stableLabels("aaa"), classification: "done" });
+    expect(list?.videos[0]).toEqual({ ...before, ...stableLabels("aaa"), classification: "done", labelsVersion: LABELS_VERSION });
     expect(await store.loadArchive()).toEqual([storedVideo("old")]);
   });
 
@@ -275,7 +339,7 @@ describe("a pass the labeller does not answer", () => {
   ])("%s changes nothing and says what to do next", async (_name, fail, next) => {
     const world = kvWorld({ fail });
     const store = await world.store;
-    const videos = [waiting("aaa"), waiting("bbb"), waiting("ccc", { classification: "done" })];
+    const videos = [waiting("aaa"), waiting("bbb"), waiting("ccc", { classification: "done", labelsVersion: LABELS_VERSION })];
     await seed(store, videos);
     const before = await store.loadList();
     world.kv.resetCounts();
@@ -335,7 +399,7 @@ describe("an import while the labeller works", () => {
         const result = await inner.label(videos);
         // The labeller "runs" for seconds: meanwhile an import adds ddd, drops bbb, and another device labels ccc.
         const now = (await store.loadList()) as NonNullable<Awaited<ReturnType<AccountStore["loadList"]>>>;
-        const other: Partial<Video> = { genre: "Kids", subTopics: ["other"], format: "Vlog", energy: "Light", summary: "By another device.", classification: "done" };
+        const other: Partial<Video> = { genre: "Kids", subTopics: ["other"], format: "Vlog", energy: "Light", summary: "By another device.", classification: "done", labelsVersion: LABELS_VERSION };
         const videos2 = now.videos
           .filter((v) => v.id !== "bbb")
           .map((v) => (v.id === "ccc" ? { ...v, ...other } : v));
@@ -355,7 +419,7 @@ describe("an import while the labeller works", () => {
       ["ddd", undefined],
     ]);
     expect(videos[1].summary).toBe("By another device.");
-    expect(videos[1].genre).toBe("Gaming");
+    expect(videos[1].genre).toBe("Kids");
     expect(videos[0].genre).toBe(stableLabels("aaa").genre);
     expect((await store.loadList())?.updatedAt).toBe("2026-02-01T00:00:00.000Z");
     expect(body.videos.map((v) => v.id)).toEqual(["aaa", "eee"]);
@@ -366,7 +430,7 @@ describe("an import while the labeller works", () => {
     const kvStore = kvWorld();
     const store = await kvStore.store;
     await seed(store, [waiting("aaa"), waiting("bbb")]);
-    const other: Partial<Video> = { genre: "Kids", subTopics: ["other"], format: "Vlog", energy: "Light", summary: "By another device.", classification: "done" };
+    const other: Partial<Video> = { genre: "Kids", subTopics: ["other"], format: "Vlog", energy: "Light", summary: "By another device.", classification: "done", labelsVersion: LABELS_VERSION };
     const deps = depsOver(kvStore.deps.openStore, {
       async label(videos) {
         const now = (await store.loadList()) as NonNullable<Awaited<ReturnType<AccountStore["loadList"]>>>;
@@ -379,8 +443,8 @@ describe("an import while the labeller works", () => {
     expect(kvStore.kv.writes).toBe(1); // the other device's save; the pass itself writes nothing
     expect(body).toMatchObject({ handled: 0, remaining: 1, next: { action: "more" } });
     expect(body.videos.map((v) => [v.id, v.genre, v.summary, v.classification])).toEqual([
-      ["aaa", "Gaming", "By another device.", "done"],
-      ["bbb", "Gaming", "By another device.", "done"],
+      ["aaa", "Kids", "By another device.", "done"],
+      ["bbb", "Kids", "By another device.", "done"],
     ]);
   });
 
@@ -391,7 +455,7 @@ describe("an import while the labeller works", () => {
     const deps = depsOver(kvStore.deps.openStore, {
       async label(videos) {
         const now = (await store.loadList()) as NonNullable<Awaited<ReturnType<AccountStore["loadList"]>>>;
-        await store.saveList({ ...now, videos: now.videos.map((v) => ({ ...v, summary: "By another device.", classification: "done" })) });
+        await store.saveList({ ...now, videos: now.videos.map((v) => ({ ...v, summary: "By another device.", classification: "done", labelsVersion: LABELS_VERSION })) });
         return kvStore.labeller.label(videos);
       },
     });
