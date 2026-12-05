@@ -42,6 +42,29 @@ export function enrichmentFailure(enrichment: SyncedLibrary["enrichment"]): stri
   return enrichment.kind === "failed" ? enrichment.message : null;
 }
 
+/** "Labelling: 120 of 3,000" while the loop runs; null otherwise (the other states are worded by `labellingNotice`). */
+export function labellingProgressWords(labelling: SyncedLibrary["labelling"]): string | null {
+  if (labelling.kind !== "running") return null;
+  return `Labelling: ${labelling.done.toLocaleString("en-US")} of ${labelling.total.toLocaleString("en-US")}`;
+}
+
+/**
+ * What to say when labelling stopped, and whether "Try again" goes with it; null while it runs or when there is nothing
+ * to say. The daily limit is not an error and has no button: it ends by itself tomorrow.
+ */
+export function labellingNotice(labelling: SyncedLibrary["labelling"]): { text: string; retry: boolean } | null {
+  switch (labelling.kind) {
+    case "paused":
+      return { text: "Labelling is paused because the labelling service is busy. It carries on the next time you open the app.", retry: true };
+    case "daily-limit":
+      return { text: "Today's labelling limit is used up. Labelling carries on tomorrow.", retry: false };
+    case "failed":
+      return { text: labelling.message, retry: true };
+    default:
+      return null;
+  }
+}
+
 type Refusal = Extract<SyncOutcome, { ok: false }>;
 
 /** A refused import as words: the heading, the reasons to list (at most `REASONS_SHOWN`), how many more there were, and whether to point at signing in. */

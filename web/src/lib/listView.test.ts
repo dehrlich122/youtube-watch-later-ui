@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { GROUP_KEYS, type PresentFields, SORT_KEYS } from "./library";
+import { GROUP_KEYS, groupVideos, MISSING_KEY, MISSING_LABELS, type PresentFields, presentFields, SORT_KEYS } from "./library";
+import { storedVideo } from "./importTestBuilders";
 import { availableGroups, availableSorts, defaultGroup, missingFieldsNote, resolveViewState } from "./listView";
 import { DEFAULT_VIEW_STATE, type ViewState } from "./viewState";
 
@@ -48,12 +49,12 @@ describe("availableGroups and availableSorts", () => {
 
 describe("resolveViewState", () => {
   it("returns the state unchanged when the list has every field", () => {
-    const chosen = state({ genres: ["Music"], formats: ["Essay"], group: "format", sort: "uploaded-oldest", search: "q" });
+    const chosen = state({ genres: ["Music & Relaxation"], formats: ["Essay"], group: "format", sort: "uploaded-oldest", search: "q" });
     expect(resolveViewState(chosen, ALL)).toEqual(chosen);
   });
 
   it("ignores a genre or format filter the list has no field for", () => {
-    const resolved = resolveViewState(state({ genres: ["Music"], formats: ["Essay"], search: "q", lengths: ["5-20"] }), BARE);
+    const resolved = resolveViewState(state({ genres: ["Music & Relaxation"], formats: ["Essay"], search: "q", lengths: ["5-20"] }), BARE);
     expect(resolved.genres).toEqual([]);
     expect(resolved.formats).toEqual([]);
     expect(resolved.search).toBe("q");
@@ -61,8 +62,8 @@ describe("resolveViewState", () => {
   });
 
   it("keeps a genre filter when the list has genres, and ignores only the format one", () => {
-    const resolved = resolveViewState(state({ genres: ["Music"], formats: ["Essay"] }), { ...BARE, genre: true });
-    expect(resolved.genres).toEqual(["Music"]);
+    const resolved = resolveViewState(state({ genres: ["Music & Relaxation"], formats: ["Essay"] }), { ...BARE, genre: true });
+    expect(resolved.genres).toEqual(["Music & Relaxation"]);
     expect(resolved.formats).toEqual([]);
   });
 
@@ -88,23 +89,46 @@ describe("resolveViewState", () => {
   });
 
   it("does not change its input", () => {
-    const chosen = Object.freeze(state({ genres: ["Music"], group: "genre", sort: "uploaded-newest" }));
+    const chosen = Object.freeze(state({ genres: ["Music & Relaxation"], group: "genre", sort: "uploaded-newest" }));
     expect(() => resolveViewState(chosen, BARE)).not.toThrow();
-    expect(chosen.genres).toEqual(["Music"]);
+    expect(chosen.genres).toEqual(["Music & Relaxation"]);
   });
 });
 
 describe("missingFieldsNote", () => {
-  it("says genres and formats arrive with the next version when neither is there", () => {
-    expect(missingFieldsNote(BARE)).toBe("Genres and formats arrive with the next version.");
+  it("says genres and formats appear once labelled when neither is there", () => {
+    expect(missingFieldsNote(BARE)).toBe("Genres and formats appear here once your videos are labelled.");
   });
 
   it("names only the one that is missing", () => {
-    expect(missingFieldsNote({ ...BARE, format: true })).toBe("Genres arrive with the next version.");
-    expect(missingFieldsNote({ ...BARE, genre: true })).toBe("Formats arrive with the next version.");
+    expect(missingFieldsNote({ ...BARE, format: true })).toBe("Genres appear here once your videos are labelled.");
+    expect(missingFieldsNote({ ...BARE, genre: true })).toBe("Formats appear here once your videos are labelled.");
   });
 
   it("is null when both are there", () => {
     expect(missingFieldsNote(ALL)).toBeNull();
+  });
+});
+
+describe("a list that is only part labelled", () => {
+  const videos = [
+    storedVideo("aaaaaaaaaaa", { genre: "Music & Relaxation", format: "Tutorial" }),
+    storedVideo("bbbbbbbbbbb", { genre: "Music & Relaxation", format: "Lecture & Talk" }),
+    storedVideo("ccccccccccc"),
+  ];
+
+  it("offers the genre and format controls and groups by genre", () => {
+    const present = presentFields(videos);
+    expect(missingFieldsNote(present)).toBeNull();
+    expect(availableGroups(present)).toContain("genre");
+    expect(availableGroups(present)).toContain("format");
+    expect(resolveViewState(state({ group: "genre", genres: ["Music & Relaxation"] }), present)).toMatchObject({ group: "genre", genres: ["Music & Relaxation"] });
+  });
+
+  it("still lists the unlabelled videos, in a last section called \"No genre yet\"", () => {
+    const groups = groupVideos(videos, "genre");
+    expect(groups.map((group) => group.key)).toEqual(["Music & Relaxation", MISSING_KEY]);
+    expect(groups[1].label).toBe(MISSING_LABELS.genre);
+    expect(groups[1].videos.map((video) => video.id)).toEqual(["ccccccccccc"]);
   });
 });

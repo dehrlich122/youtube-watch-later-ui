@@ -45,8 +45,8 @@ export function resolveViewState(state: ViewState, present: PresentFields): View
 
 /** The quiet line that says why genre or format controls are missing, or null when neither is. */
 export function missingFieldsNote(present: PresentFields): string | null {
-  if (!present.genre && !present.format) return "Genres and formats arrive with the next version.";
-  if (!present.genre) return "Genres arrive with the next version.";
-  if (!present.format) return "Formats arrive with the next version.";
+  if (!present.genre && !present.format) return "Genres and formats appear here once your videos are labelled.";
+  if (!present.genre) return "Genres appear here once your videos are labelled.";
+  if (!present.format) return "Formats appear here once your videos are labelled.";
   return null;
 }

@@ -1,11 +1,16 @@
 // The M3-0 contract of the Worker: every function the packages after it fill in exists with its final name, and every
 // constant nothing calls yet has its settled value. Importing them here is also what keeps `knip` quiet about them
 // until their packages use them (no file or folder is on knip's ignore list). Behaviour tests live beside each module.
+import { API_ROUTES, CLASSIFY_RETRIES } from "shared";
 import { describe, expect, it } from "vitest";
 import * as auth from "./auth";
 import type { CredentialCheck, CredentialRefusal, GoogleConfig } from "./auth";
+import * as classify from "./classify";
 import * as cors from "./cors";
 import * as enrich from "./enrich";
+import { DEFAULT_GEMINI_API_BASE, DEFAULT_GEMINI_MODEL } from "./env";
+import * as labeller from "./labeller";
+import * as labellerFake from "./labellerFake";
 import * as library from "./library";
 import * as log from "./log";
 import * as session from "./session";
@@ -44,6 +49,27 @@ describe("the stubs the next packages fill in", () => {
     expect(youtube.YOUTUBE_PARTS.split(",")).toEqual(["snippet", "contentDetails", "statistics", "topicDetails"]);
     expect(youtube.YOUTUBE_FIELDS).toContain("snippet(");
     expect(youtube.YOUTUBE_FIELDS).not.toContain("thumbnails");
+  });
+
+  it("M4-1a (labelling): the route and the labeller's names and numbers", () => {
+    expect(API_ROUTES.classify).toEqual({ method: "POST", path: "/classify" });
+    expect(typeof classify.handleClassify).toBe("function");
+    // The pass itself (its answers and its writes) is tested in classify.test.ts.
+
+    expect(labeller.VIDEOS_PER_LABEL_CALL).toBe(100);
+    expect(labeller.DESCRIPTION_CHARS).toBe(500);
+    expect(labeller.MAX_SUB_TOPICS).toBe(3);
+    expect(labeller.BUSY_RETRY_SECONDS).toBe(30);
+    expect(labeller.MINUTE_LIMIT_RETRY_SECONDS).toBe(60);
+    expect([labeller.MIN_RETRY_SECONDS, labeller.MAX_RETRY_SECONDS, labeller.LABEL_TIMEOUT_SECONDS]).toEqual([1, 300, 90]);
+    expect(labeller.categoryName("27")).toBe("Education");
+    expect(CLASSIFY_RETRIES).toBe(3);
+    expect(labeller.LABELLING_INSTRUCTION).toContain("You label YouTube videos");
+    for (const fn of [labeller.toVideoLabels, labellerFake.scriptedLabeller]) {
+      expect(typeof fn).toBe("function");
+    }
+    expect(DEFAULT_GEMINI_MODEL).toBe("gemini-3.5-flash-lite");
+    expect(DEFAULT_GEMINI_API_BASE).toBe("https://generativelanguage.googleapis.com/v1beta");
   });
 
   it("exports the types the next packages build on", () => {

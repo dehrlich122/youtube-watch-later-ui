@@ -13,6 +13,7 @@ import {
   signIn,
   test as plainTest,
 } from "./helpers";
+import { waitForLabelled } from "./steps";
 
 const IMPORT_PAGE = `${SITE}/#import`;
 const GONE = FIXTURE_VIDEOS[1];
@@ -81,15 +82,17 @@ test("the import log downloads with a full first entry and a second that names t
   expect(log.entries[1].added).toEqual([]);
 });
 
-test("an imported list has no genre controls, says why, and its length chips and search narrow the cards", async ({
+test("an imported list gets genre controls once labelling ends, and its length chips and search narrow the cards", async ({
   page,
 }) => {
   const app = await importFromWatchLater(page);
   await seeList(app);
   await expect(cards(app)).toHaveCount(FIXTURE_VIDEOS.length);
 
-  await expect(app.getByRole("group", { name: "Genre" })).toHaveCount(0);
-  await expect(app.getByText(/Genres and formats arrive with the next version\./)).toBeVisible();
+  // The stand-in "model" labels the fixture in one pass; the genre controls appear with the labels.
+  await waitForLabelled(app);
+  await expect(app.getByRole("group", { name: "Genre" })).toBeVisible();
+  await expect(app.getByText(/appear here once your videos are labelled/)).toHaveCount(0);
 
   // Under five minutes: 4:05, 3:08, 0:59 and 0:03.
   await app.getByRole("button", { name: /^<5/ }).click();
@@ -135,14 +138,27 @@ plainTest("an empty status paragraph adds no gap to the stored-list section", as
 test("a keyboard-focused imported card draws the focus ring on the card, not the link", async ({ page }) => {
   const app = await importFromWatchLater(page);
   await seeList(app);
+  // Labels arrive after import and regroup the list; let that settle so the focused card is not replaced mid-check.
+  await waitForLabelled(app);
+  await expect(app.getByRole("group", { name: "Genre" })).toBeVisible();
   await app.getByRole("searchbox", { name: "Search titles and channels" }).focus();
   const link = cards(app).first().locator(".card__link");
   for (let tabs = 0; tabs < 40 && !(await link.evaluate((element) => element === document.activeElement)); tabs++) {
     await app.keyboard.press("Tab");
   }
   await expect(link).toBeFocused();
-  expect(await link.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("none");
-  expect(await cards(app).first().evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe("none");
+  // Read both styles from the one focused link and its own card, in a single step.
+  const styles = await app.evaluate(() => {
+    const focused = document.activeElement;
+    const card = focused?.closest("article") ?? null;
+    return {
+      link: focused ? getComputedStyle(focused).outlineStyle : null,
+      card: card ? getComputedStyle(card).outlineStyle : null,
+    };
+  });
+  expect(styles.link).toBe("none");
+  expect(styles.card).not.toBe("none");
+  expect(styles.card).not.toBeNull();
 });
 
 async function readDownload(download: Download) {

@@ -1,10 +1,11 @@
 // An in-memory `AccountStore` for handler tests: the same behaviour as `storeKv.ts` (both pass `store.test.ts`), with
 // no JSON text and no KV calls. Each `MemoryStores` holds any number of accounts, kept apart by `accountKey`.
-import { emptyImportLog, type ImportLog, type Video, type YouTubeDetails } from "shared";
+import { emptyImportLog, type ImportLog, isClassifiedUnderCurrentList, type Video } from "shared";
 import {
   type AccountStore,
   accountKey,
   applyMarks,
+  cutDescription,
   libraryResponseOf,
   type Mark,
   type StoredDetails,
@@ -16,7 +17,9 @@ interface AccountData {
   marks: Map<string, Mark>;
   archive: Video[];
   log: ImportLog;
-  details: Map<string, YouTubeDetails>;
+  details: Map<string, StoredDetails>;
+  /** Cut to `cutDescription`, as the KV store keeps them. */
+  descriptions: Map<string, string>;
 }
 
 /** Every account's data, by account key. */
@@ -31,18 +34,21 @@ export async function openMemoryStore(stores: MemoryStores, email: string): Prom
   const prefix = await accountKey(email);
   let data = stores.get(prefix);
   if (data === undefined) {
-    data = { list: null, marks: new Map(), archive: [], log: emptyImportLog(), details: new Map() };
+    data = { list: null, marks: new Map(), archive: [], log: emptyImportLog(), details: new Map(), descriptions: new Map() };
     stores.set(prefix, data);
   }
   const own = data;
   const marked = () => (own.list === null ? null : applyMarks(own.list, own.marks));
+  // The list as last loaded by this store: `saveDetails` drops the descriptions of its videos labelled "done".
+  let listRead: StoredList | null = null;
 
   return {
     async libraryResponseText() {
       return JSON.stringify(libraryResponseOf(marked()));
     },
     async loadList() {
-      return structuredClone(marked());
+      listRead = structuredClone(marked());
+      return structuredClone(listRead);
     },
     async saveList(list) {
       own.list = structuredClone(list);
@@ -66,22 +72,25 @@ export async function openMemoryStore(stores: MemoryStores, email: string): Prom
       const found = new Map<string, StoredDetails>();
       for (const id of ids) {
         const stored = own.details.get(id);
-        if (stored === undefined) continue;
-        const { description: _description, ...rest } = structuredClone(stored);
-        found.set(id, rest);
+        if (stored !== undefined) found.set(id, structuredClone(stored));
       }
       return found;
     },
     async loadDescriptions(ids) {
       const found = new Map<string, string>();
       for (const id of ids) {
-        const stored = own.details.get(id);
-        if (stored !== undefined) found.set(id, stored.description);
+        const stored = own.descriptions.get(id);
+        if (stored !== undefined) found.set(id, stored);
       }
       return found;
     },
     async saveDetails(details) {
-      for (const [id, value] of details) own.details.set(id, structuredClone(value));
+      if (details.size === 0) return;
+      for (const video of listRead?.videos ?? []) if (video.classification === "done" && isClassifiedUnderCurrentList(video)) own.descriptions.delete(video.id);
+      for (const [id, { description, ...rest }] of details) {
+        own.details.set(id, structuredClone(rest));
+        own.descriptions.set(id, cutDescription(description));
+      }
     },
   };
 }

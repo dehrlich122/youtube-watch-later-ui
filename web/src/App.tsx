@@ -7,7 +7,7 @@ import { ImportPage } from "./components/ImportPage";
 import { MarkLine, useMarking } from "./components/MarkLine";
 import { MinutesPicker } from "./components/MinutesPicker";
 import { SearchBox } from "./components/SearchBox";
-import { EnrichmentLine, UnreachableNotice } from "./components/SyncLines";
+import { EnrichmentLine, LabellingLine, UnreachableNotice } from "./components/SyncLines";
 import { VideoGrid } from "./components/VideoGrid";
 import { sampleLibrary } from "./data/sample";
 import {
@@ -18,6 +18,7 @@ import {
   presentFields,
   sortVideos,
   totals,
+  withCurrentLabels,
 } from "./lib/library";
 import { resolveViewState } from "./lib/listView";
 import { browserStore, type KeyValueStore } from "./lib/storage";
@@ -111,7 +112,7 @@ function isAccepted(status: ImportStatus): boolean {
   return status.kind === "done" && status.outcome.ok;
 }
 
-type SyncProps = Pick<SyncedLibrary, "refresh" | "refreshing" | "enrichment" | "retryEnrichment" | "mark">;
+type SyncProps = Pick<SyncedLibrary, "refresh" | "refreshing" | "enrichment" | "retryEnrichment" | "labelling" | "retryLabelling" | "mark">;
 
 interface ListPageProps {
   videos: Video[];
@@ -148,8 +149,10 @@ function NoListPage({ view, sync, onGo, account }: NoListPageProps) {
   );
 }
 
-function ListPage({ videos, imported, markOwner, unreachable, sync, onGo, account }: ListPageProps) {
+function ListPage({ videos: stored, imported, markOwner, unreachable, sync, onGo, account }: ListPageProps) {
   const marking = useMarking(markOwner === null ? null : sync.mark, markOwner);
+  // A video labelled under an older genre list shows as unlabelled until it is labelled again (QA-006).
+  const videos = useMemo(() => withCurrentLabels(stored), [stored]);
   // What the person chose, as kept in the address bar; `state` is what this list can show of it.
   const [chosen, setState] = useViewState();
   const present = useMemo(() => presentFields(videos), [videos]);
@@ -189,6 +192,7 @@ function ListPage({ videos, imported, markOwner, unreachable, sync, onGo, accoun
       <Header count={count} totalSeconds={totalSeconds} sample={!imported} onGo={onGo} account={account} />
       {unreachable === undefined ? null : <UnreachableNotice message={unreachable} busy={sync.refreshing} onRetry={() => void sync.refresh()} />}
       <EnrichmentLine enrichment={sync.enrichment} onRetry={sync.retryEnrichment} />
+      <LabellingLine labelling={sync.labelling} onRetry={sync.retryLabelling} />
       <MarkLine marking={marking} />
       <SearchBox value={state.search} inputRef={searchRef} onChange={(search) => change({ search })} />
       <FilterPanel state={state} counts={counts} videos={videos} present={present} onChange={change} />

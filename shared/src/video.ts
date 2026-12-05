@@ -1,28 +1,33 @@
 // The video record that the bookmarklet, the Worker and the site all read (docs/PLAN.md).
-// Plain types and constant lists only: this module is imported by all three workspaces, so it may use
+// Plain types, constant lists and one pure predicate: this module is imported by all three workspaces, so it may use
 // neither DOM, Node nor Workers APIs.
 
-/** The fixed genre list used for the sample data (M1 spec, decision 4). The real list is decided in M3. */
+/**
+ * The genre list, drawn from the owner's real Watch Later list at M4's QA1 (docs/QA.md, QA-006), "Other" last.
+ * Changing it means raising `LABELS_VERSION`, so that every video labelled against the old list is labelled again.
+ */
 export const GENRES = [
-  "Science & Nature",
-  "Technology",
+  "Productivity & Planning",
+  "Psychology & Mental Health",
+  "Philosophy",
+  "Mindset & Manifestation",
+  "German Learning",
+  "Daily Life & Vlogs",
+  "Travel & Places",
+  "Cities & Urban Planning",
   "History",
-  "Politics & Society",
-  "Business & Finance",
-  "Arts & Design",
-  "Music",
-  "Film & TV",
-  "Gaming",
-  "Comedy",
+  "Art, Books & Culture",
+  "Painting & Drawing",
   "Food & Cooking",
   "Health & Fitness",
-  "Travel",
-  "DIY & Crafts",
-  "Home & Garden",
-  "How-to",
-  "Personal Development",
-  "Sports",
-  "News",
+  "Money & Finance",
+  "Math & Data",
+  "Tech & Apps",
+  "Comedy",
+  "News & Society",
+  "Music & Relaxation",
+  "Film & TV",
+  "Kids",
   "Other",
 ] as const;
 export type Genre = (typeof GENRES)[number];
@@ -49,10 +54,10 @@ export type Energy = (typeof ENERGY_LEVELS)[number];
 
 /**
  * One video in the Watch Later backlog: a sample video, or a real one imported by the bookmarklet (M2) and later
- * classified by the Worker (M3). One record type for both; what an import cannot supply is optional.
+ * classified by the Worker (M4). One record type for both; what an import cannot supply is optional.
  *
  * An absent value is always an absent property, never `null` (as in `ExportPayload`). The fields marked
- * "absent until classified" are filled by the Worker in M3; an imported video has none of them yet.
+ * "absent until classified" are filled by the Worker in M4; an imported video has none of them yet.
  *
  * Dates are UTC timestamps in the form `Date.prototype.toISOString()` gives (`2024-03-05T14:12:00.000Z`), so
  * they compare correctly as plain strings.
@@ -92,6 +97,24 @@ export interface Video {
    * (`IMPORTED_FIELDS`) and keeps every other field, so this one survives the next import.
    */
   enrichment?: "found" | "not-found";
+  /**
+   * Whether the Worker has labelled the video (M4): "done" when the labeller answered for it with labels on the lists
+   * (`genre`, `subTopics`, `format`, `energy` and `summary` are then set), "failed" when a call that answered left it
+   * out or gave it a label off the lists, or when the labeller's answer was unusable twice in a row for the call it
+   * was in (the labels stay absent and it is never sent again, so a pass always makes
+   * progress, as "not-found" does for details). Absent means waiting, or never to be sent: only a video with
+   * `enrichment` "found", not classified under the current `LABELS_VERSION` and not `unavailable` waits (`isAwaitingClassification`); one YouTube
+   * does not know, or that is unavailable, is never sent. A call that does not answer at all (the labeller busy, or a per-minute or daily limit reached) sets
+   * neither value: the videos stay waiting for a later pass, because that is not a failure of the videos. A video is
+   * labelled once per `LABELS_VERSION` (`labelsVersion`); like `enrichment`, the field survives every later import.
+   */
+  classification?: "done" | "failed";
+  /**
+   * The `LABELS_VERSION` that `classification` was given under, written with it. Absent means 1 (the first genre
+   * list), so a video labelled before the version existed counts as labelled under an older list and waits again
+   * (`isAwaitingClassification`, QA-006). Absent while `classification` is absent.
+   */
+  labelsVersion?: number;
   /** Place in Watch Later, from 1, as of the last import. Absent on sample data. */
   position?: number;
   /** A private or deleted video still on Watch Later: kept, but left out of every view. Absent means available. */
@@ -123,6 +146,32 @@ export type ClassifiedVideo = Video &
       | "viewCount"
     >
   >;
+
+/**
+ * The version of the label lists (`GENRES`, `FORMATS`, `ENERGY_LEVELS`) and of the instruction that goes with them.
+ * Raised when a list changes, so that labels given against the old one no longer count: 2 is QA-006's genre list.
+ */
+export const LABELS_VERSION = 2;
+
+/**
+ * Whether `video` has a `classification` ("done" or "failed") given under the current `LABELS_VERSION` (or a later
+ * one). A video classified under an older version counts as unlabelled: the app shows none of its labels, its
+ * description is kept for the new label, and it waits again (`isAwaitingClassification`).
+ */
+export function isClassifiedUnderCurrentList(video: Video): boolean {
+  return video.classification !== undefined && (video.labelsVersion ?? 1) >= LABELS_VERSION;
+}
+
+/**
+ * Whether `video` waits for labels (M4): YouTube found it (`enrichment` "found"), it has no `classification` under
+ * the current `LABELS_VERSION` (none at all, or one given against an older list, QA-006), and it is not
+ * `unavailable`. A private or deleted video still on Watch Later is left out of every view, so it is not worth a
+ * label; it waits again if an import brings it back (an import rewrites `unavailable` from the page).
+ * The one rule for the Worker's pass, its counts (`awaitingClassification`) and the app.
+ */
+export function isAwaitingClassification(video: Video): boolean {
+  return video.enrichment === "found" && !isClassifiedUnderCurrentList(video) && video.unavailable !== true;
+}
 
 /** Everything the app knows about one person's backlog. */
 export interface Library {

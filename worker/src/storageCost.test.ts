@@ -15,6 +15,9 @@ import {
   type YouTubeDetails,
 } from "shared";
 import { describe, expect, it } from "vitest";
+import { KvFake } from "./kvFake";
+import { accountKey } from "./store";
+import { openKvStore } from "./storeKv";
 
 const COUNT = 5000;
 const NOW = "2026-12-05T12:00:00.000Z";
@@ -135,5 +138,51 @@ describe("the CPU cost of the stored list, 5,000 videos", () => {
     expect(figures.listKiB).toBeLessThan(25 * 1024);
     expect(figures.detailsKiB).toBeGreaterThan(figures.listKiB);
     expect(merged.library.videos).toHaveLength(COUNT);
+  });
+});
+
+describe("the CPU cost of one labelling pass's reads, 5,000 videos", () => {
+  it("builds `desc` through the KV store, measures the pass's parsing and prints the figures", async () => {
+    const kv = new KvFake();
+    const email = "cost@example.com";
+    const store = await openKvStore(kv, email);
+    // 10 enrichment passes of 500 videos, each description a typical 500 characters (the cut `DESCRIPTION_CHARS`).
+    const all = detailsOf(COUNT);
+    for (let pass = 0; pass < 10; pass++) {
+      const batch = new Map<string, YouTubeDetails>();
+      for (let i = pass * 500; i < (pass + 1) * 500; i++) batch.set(idOf(i), all[idOf(i)]);
+      await store.saveDetails(batch);
+    }
+    const prefix = await accountKey(email);
+    const descText = (await kv.get(`${prefix}:desc`, "text")) as string;
+    const detailsText = (await kv.get(`${prefix}:details`, "text")) as string;
+
+    const { archive, ...shown } = libraryOf(COUNT);
+    void archive;
+    const listText = JSON.stringify(shown);
+    const ids = Array.from({ length: 100 }, (_, i) => idOf(i * 50));
+    const pickMs = medianMs(() => {
+      const pieces = JSON.parse(descText) as Array<Record<string, string>>;
+      for (const id of ids) for (let i = pieces.length - 1; i >= 0; i--) if (Object.hasOwn(pieces[i], id)) break;
+    });
+    const parseDetailsMs = medianMs(() => JSON.parse(detailsText));
+    const parseListMs = medianMs(() => JSON.parse(listText));
+    const stringifyListMs = medianMs(() => JSON.stringify(shown));
+    const figures = {
+      descKiB: Math.round(descText.length / 1024),
+      detailsWithoutDescriptionsKiB: Math.round(detailsText.length / 1024),
+      parseAndPick100DescMs: pickMs,
+      parseDetailsMs,
+      parseListMs,
+      stringifyListMs,
+      onePassOnPaperMs: Math.round((2 * parseListMs + parseDetailsMs + pickMs + stringifyListMs) * 100) / 100,
+    };
+    console.info("labelling pass reads, 5,000 videos:", JSON.stringify(figures));
+
+    // Typical text: well under 4 MB, and the details without descriptions are smaller than with them.
+    expect(descText.length).toBeLessThan(4_000_000);
+    expect(detailsText.length).toBeLessThan(JSON.stringify(all).length);
+    expect(Object.keys(JSON.parse(detailsText))).toHaveLength(COUNT);
+    expect((JSON.parse(descText) as unknown[]).length).toBe(10);
   });
 });

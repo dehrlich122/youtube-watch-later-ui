@@ -156,6 +156,74 @@ Then the merge of PR #3, which is the owner's.
 **QA2 result:** passed. "It's all working for her" *(Owner, 2026-12-05)*: the second account signs in and works.
 No findings.
 
+## Session 7 — 2026-12-05 · M4 Gemini labels each video (`m4-genres`, `45111df`) · QA1
+
+The list is "Hand-test list for QA1" in `docs/M4/M4.md`, tested on the published site against the deployed
+Worker, on her real list (1,743 videos, all labelled "done", none skipped) and the owner's.
+
+**QA1 result:** "went through everything it's working" *(Owner, 2026-12-05)*. The labelling pass ran on the live
+Worker without the CPU error the spec warned of. One finding, QA-006.
+
+### QA-006 · The genre list does not fit her list · Open
+
+- **Area:** the genre list (`shared/src/video.ts` `GENRES`), the labelling instruction, the stored labels.
+- **Observed:** the 20 genres were chosen for the sample. On her list "Travel" (313) mixed place documentaries with
+  day-in-the-life vlogs from abroad; "Personal Development" (304) mixed productivity, philosophy, psychology and
+  law of attraction; about 125 urban-planning videos were spread over Science, Politics, History and Travel;
+  German lessons fell in "Other", "How-to" and "Science"; painting tutorials sat in "DIY & Crafts". Gaming (3),
+  Sports (2) and Home & Garden (12) were nearly empty. (Read from her stored list with the owner's leave; the
+  list itself is kept out of the repository.)
+- **Wanted:** this list, agreed with her through the owner *(Owner, 2026-12-05)*, and every stored video labelled
+  again against it:
+  Productivity & Planning · Psychology & Mental Health · Philosophy · Mindset & Manifestation · German Learning ·
+  Daily Life & Vlogs · Travel & Places · Cities & Urban Planning · History · Art, Books & Culture ·
+  Painting & Drawing · Food & Cooking · Health & Fitness · Money & Finance · Math & Data · Tech & Apps · Comedy ·
+  News & Society · Music & Relaxation · Film & TV · Kids · Other.
+- **Notes:** the owner's calls *(Owner, 2026-12-05)*:
+  - "Just Philosophy is fine, no need for stoicism specifically."
+  - Mindset & Manifestation stays apart from Psychology, and Math & Data from Money & Finance.
+  - "German Learning" is videos that teach German only; a video in German about something else goes by its subject.
+  - Kids gets a genre.
+  - One list for every account. His own gaming videos go to "Other": "this isn't really for me".
+  - Not asked for, offered: a language filter (Hebrew, Russian, German, English) beside the genres, from the
+    language YouTube gives. A later milestone if wanted.
+  - The other QA1 questions (the summary on cards, a second try for skipped videos, the format list, how often a
+    label is wrong) got no remark; they stay as the spec has them. No video on her list was skipped.
+- **Fixed** in `30b86af` (2026-12-05): the new list, and a version on each video's labels so everything stored is
+  labelled again by the ordinary loop (`docs/M4/M4.md`, "M4-7"). Awaiting retest.
+
+## Session 8 — 2026-12-05 · M4, retest list for QA2 (`m4-genres`)
+
+QA1 had one finding, QA-006. Since QA1: the new genre list and the second labelling (`M4-7`), and the review's
+tidy-ups (`M4-S`), which change nothing a user sees. `npm run check` exits 0 on the merged tree. The Worker is
+deployed from this branch and the site published by its push.
+
+1. **Open the site as her.** The list shows under "No genre yet" (or grouped by channel) and a line counts
+   "Labelling: n of 1,743". It takes about 18 passes; if it stops with "Today's labelling limit is used up…",
+   that is the daily limit and it carries on the next day when the site is opened.
+2. **When the line has gone:** the Genre chips are the new 21 and "Other"; no old name (Travel, Personal
+   Development, Gaming…) appears anywhere. The group counts add up to the list.
+3. **Look through the genres she asked for** (Psychology & Mental Health, German Learning, Productivity &
+   Planning) and the ones the list suggested (Cities & Urban Planning, Daily Life & Vlogs, Philosophy,
+   Painting & Drawing, Kids). German Learning should hold lessons only; a German travel documentary belongs in
+   Travel & Places.
+4. **"Other" and "No genre yet":** how many are left in each, and what they are. A video under "No genre yet"
+   after the labelling has ended is one the model failed on; it is not sent again as things stand (decision below).
+5. **Reload, and open it on the phone:** no "Labelling" line, the same genres.
+6. **Sign in as yourself:** your list is labelled again the same way; gaming videos sit under "Other".
+7. **The sample page** (signed out) shows the new genres and colours.
+
+To decide:
+
+- **A second try for videos left under "No genre yet"** (from step 4). Recommended: only if the re-label leaves
+  some; the first run left none.
+- **The list itself:** rename, merge or split anything now that the real groups can be seen. A change is another
+  version raise and a labelling of everything again, this time mostly without descriptions (`docs/M4/M4.md`,
+  "M4-7"), so it is worth collecting changes and making them once.
+- Carried from the review, neither urgent: the five copies of `isRecord`; the Worker's CPU on a much larger list.
+
+Then the merge of PR #4, which is the owner's.
+
 <!-- One section per QA round:
 
 ## Session 1 — YYYY-MM-DD · M1 <title> (`<branch>`)
