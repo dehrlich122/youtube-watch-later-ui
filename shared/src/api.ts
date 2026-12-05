@@ -59,7 +59,9 @@ export interface AuthRequest {
    * The `credential` Google's sign-in button (Google Identity Services) hands the page: a Google ID token (a JWT).
    * The Worker checks its signature against Google's published keys, that it was issued for this app's Client ID and
    * has not expired, and that its verified email is on the allowlist. A token that fails any check but the allowlist
-   * is `unauthenticated`; an email not on the allowlist is `not-allowed`.
+   * is `unauthenticated`; an email not on the allowlist is `not-allowed`. A body with no string `credential` is
+   * `invalid-request`; when Google's published keys cannot be fetched the answer is `internal` (the fault is not the
+   * user's).
    */
   credential: string;
 }

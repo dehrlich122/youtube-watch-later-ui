@@ -134,6 +134,13 @@ describe("readSessionToken", () => {
     expect((await read(`Bearer ${swapped}`)).ok).toBe(false);
   });
 
+  it.each([1, 31])("refuses a signature cut to its first %i byte(s)", async (length) => {
+    const { token } = await issueSessionToken(EMAIL, SECRET, NOW);
+    const [payload, signature] = token.split(".");
+    const cut = base64urlEncode((base64urlDecode(signature) as Uint8Array).slice(0, length));
+    expect((await read(`Bearer ${payload}.${cut}`)).ok).toBe(false);
+  });
+
   it("refuses a token whose second has come: exp * 1000 <= now is expired, one second earlier is accepted", async () => {
     const { token } = await issueSessionToken(EMAIL, SECRET, NOW);
     const expMs = (Math.floor(NOW.getTime() / 1000) + 30 * 86_400) * 1000;
