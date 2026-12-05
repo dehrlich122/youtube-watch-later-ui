@@ -7,8 +7,8 @@
   "kv_namespaces": [
     {
       "binding": "STORE",
-      // PLACEHOLDER: replace with the id `wrangler kv namespace create STORE` prints (the orchestrator does this).
-      "id": "00000000000000000000000000000000"
+      // The production KV namespace, created with `wrangler kv namespace create STORE` (an id, not a secret).
+      "id": "64fa9a064b8947d1b8982d839c08dfe9"
     }
   ],
   // Public values only (src/env.ts). Secrets: `wrangler secret put`, or worker/.dev.vars locally.
