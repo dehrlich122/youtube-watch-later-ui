@@ -70,6 +70,56 @@ export async function importedList(page: Page, options: Parameters<typeof import
   return app;
 }
 
+/**
+ * Opens the filters panel (unless it is already open) and returns it. While it is open the page behind it is inert:
+ * a card or the header can be used again only after `closeFilters`.
+ */
+export async function openFilters(app: Page): Promise<Locator> {
+  const dialog = filtersDialog(app);
+  if (!(await dialog.isVisible())) await filtersButton(app).click();
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** Closes the filters panel with its last button ("Show 37 videos") and waits until it is gone. */
+export async function closeFilters(app: Page): Promise<void> {
+  const dialog = filtersDialog(app);
+  await showButton(dialog).click();
+  await expect(dialog).toBeHidden();
+}
+
+/** Opens the filters panel, runs `action` on it, closes the panel again and returns what the action returned. */
+export async function inFilters<T>(app: Page, action: (dialog: Locator) => Promise<T>): Promise<T> {
+  const result = await action(await openFilters(app));
+  await closeFilters(app);
+  return result;
+}
+
+/** The filters panel (a dialog), open or not. */
+export function filtersDialog(app: Page): Locator {
+  return app.getByRole("dialog", { name: "Filters" });
+}
+
+/** The panel's last button ("Show 37 videos"), which closes it. */
+export function showButton(dialog: Locator): Locator {
+  return dialog.getByRole("button", { name: /^Show \d+ videos?$/ });
+}
+
+/** The "Filters" button of the toolbar, whatever count it carries. */
+export function filtersButton(app: Page): Locator {
+  return app.getByRole("button", { name: /^Filters/ });
+}
+
+/** The row of removable chips for the filters that are on (absent when none is on). */
+export function activeRow(app: Page): Locator {
+  return app.getByRole("group", { name: "Filters that are on" });
+}
+
+/** Waits until a locator's element has finished sliding in, so a measurement of its box is the resting one. */
+export async function settled(locator: Locator): Promise<void> {
+  await locator.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+}
+
 /** The ids of the cards on the page, in the order shown. */
 export async function cardIds(app: Page): Promise<string[]> {
   const links = await app.locator("article a.card__link").evaluateAll((anchors) => anchors.map((anchor) => (anchor as HTMLAnchorElement).href));

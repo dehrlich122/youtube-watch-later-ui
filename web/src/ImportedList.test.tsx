@@ -5,6 +5,7 @@ import { LABELS_VERSION, type Video } from "shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "./App";
 import { T0, storedVideo } from "./lib/importTestBuilders";
+import { chip, closeFilters, field, headerTotals, openFilters } from "./lib/panelTestSteps";
 
 const LIST: Video[] = [
   storedVideo("aaaaaaaaaaa", { title: "Zeta talk", channelName: "Chan One", channelId: "UC-one", lengthSeconds: 600, position: 1 }),
@@ -19,16 +20,15 @@ beforeEach(() => window.history.replaceState(null, "", "/"));
 const renderImported = (videos: Video[] = LIST) => render(<App videos={videos} imported />);
 const cards = () => [...document.querySelectorAll<HTMLElement>("article")];
 const cardOf = (title: string) => cards().find((card) => card.textContent?.includes(title)) as HTMLElement;
-const optionsOf = (label: string) =>
-  [...(screen.getByLabelText(label) as HTMLSelectElement).options].map((option) => option.value);
-const countText = () => document.querySelector(".header__totals")?.textContent ?? "";
+const optionsOf = (label: string) => [...(field(label) as HTMLSelectElement).options].map((option) => option.value);
 const sectionNames = () => [...document.querySelectorAll(".section__name")].map((name) => name.textContent);
-const selectValue = (label: string) => (screen.getByLabelText(label) as HTMLSelectElement).value;
-const choose = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const selectValue = (label: string) => (field(label) as HTMLSelectElement).value;
+const choose = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
 
 describe("controls for a list with no genre, format or upload date", () => {
   it("renders no genre chips, format control or upload-date sort, and says genres and formats come later", () => {
     renderImported();
+    openFilters();
     expect(screen.queryByRole("group", { name: "Genre" })).toBeNull();
     expect(screen.queryByLabelText("Format")).toBeNull();
     expect(optionsOf("Group by")).toEqual(["none", "channel", "length"]);
@@ -38,6 +38,7 @@ describe("controls for a list with no genre, format or upload date", () => {
 
   it("keeps the length chips, the search box, the minutes picker and the Show watched and Show hidden boxes", () => {
     renderImported();
+    openFilters();
     expect(screen.getByRole("group", { name: "Length" })).toBeTruthy();
     expect(screen.getByRole("searchbox")).toBeTruthy();
     expect(screen.getByRole("spinbutton")).toBeTruthy();
@@ -47,6 +48,7 @@ describe("controls for a list with no genre, format or upload date", () => {
 
   it("shows the genre controls, not the format ones, when some video has a genre", () => {
     renderImported([...LIST, storedVideo("fffffffffff", { title: "Classified", genre: "Music & Relaxation" })]);
+    openFilters();
     expect(screen.getByRole("group", { name: "Genre" })).toBeTruthy();
     expect(screen.queryByLabelText("Format")).toBeNull();
     expect(optionsOf("Group by")).toEqual(["none", "genre", "channel", "length"]);
@@ -56,6 +58,7 @@ describe("controls for a list with no genre, format or upload date", () => {
 
   it("shows the format control and the upload sorts when some video has a format and an upload date", () => {
     renderImported([...LIST, storedVideo("fffffffffff", { title: "Classified", format: "Essay", uploadedAt: T0 })]);
+    openFilters();
     expect(screen.getByLabelText("Format")).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Genre" })).toBeNull();
     expect(optionsOf("Group by")).toContain("format");
@@ -67,6 +70,7 @@ describe("controls for a list with no genre, format or upload date", () => {
     renderImported([storedVideo("aaaaaaaaaaa", { title: "Lone", lengthSeconds: 60 })]);
     expect(optionsOf("Group by")).toEqual(["none", "length"]);
     expect(selectValue("Group by")).toBe("none");
+    closeFilters(); // the panel has a heading of its own
     expect(document.querySelectorAll("h2").length).toBe(0);
   });
 
@@ -80,7 +84,7 @@ describe("controls for a list with no genre, format or upload date", () => {
   it("counts only the videos that are available, and shows them in Watch Later order", () => {
     window.history.replaceState(null, "", "/?group=none");
     renderImported();
-    expect(Number.parseInt(countText(), 10)).toBe(4);
+    expect(Number.parseInt(headerTotals(), 10)).toBe(4);
     expect(cards().map((card) => card.querySelector("h3")?.textContent)).toEqual([
       "Zeta talk",
       "Mid talk",
@@ -99,7 +103,7 @@ describe("controls for a list with no genre, format or upload date", () => {
       "Mid talk",
       "Alpha talk",
     ]);
-    fireEvent.click(within(screen.getByRole("group", { name: "Length" })).getByRole("button", { name: /^5–20/ }));
+    fireEvent.click(chip("Length", /^5–20/));
     expect(cards().map((card) => card.querySelector("h3")?.textContent)).toEqual(["Delta talk", "Zeta talk"]);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "name only" } });
     expect(cards().length).toBe(0);
@@ -107,6 +111,7 @@ describe("controls for a list with no genre, format or upload date", () => {
 
   it("shows every control, and no note, for the sample", () => {
     render(<App />);
+    openFilters();
     expect(screen.getByRole("group", { name: "Genre" })).toBeTruthy();
     expect(screen.getByLabelText("Format")).toBeTruthy();
     expect(optionsOf("Group by")).toEqual(["none", "genre", "channel", "length", "format"]);
@@ -126,6 +131,7 @@ describe("videos labelled under an older genre list", () => {
     expect(selectValue("Group by")).toBe("genre");
     expect(sectionNames()).toEqual(["History", "No genre yet"]);
     expect(cards().length).toBe(3);
+    openFilters();
     const genres = within(screen.getByRole("group", { name: "Genre" }));
     expect(genres.queryByRole("button", { name: /^Gaming/ })).toBeNull();
     expect(genres.queryByRole("button", { name: /^Sports/ })).toBeNull();
@@ -137,6 +143,7 @@ describe("videos labelled under an older genre list", () => {
   it("QA-006: a list with only old labels has no genre controls and says labels are coming", () => {
     renderImported([old("aaaaaaaaaaa", "First", "Gaming"), old("bbbbbbbbbbb", "Second", "Sports")]);
     expect(cards().length).toBe(2);
+    openFilters();
     expect(screen.queryByRole("group", { name: "Genre" })).toBeNull();
     expect(screen.queryByLabelText("Format")).toBeNull();
     expect(screen.getByText("Genres and formats appear here once your videos are labelled.")).toBeTruthy();
@@ -148,7 +155,7 @@ describe("view states the list cannot honour", () => {
   it("ignores a genre and a format filter and an upload sort, without rewriting the address", () => {
     window.history.replaceState(null, "", "/?genre=Kids&format=Essay&sort=uploaded-newest");
     renderImported();
-    expect(Number.parseInt(countText(), 10)).toBe(4);
+    expect(Number.parseInt(headerTotals(), 10)).toBe(4);
     expect(selectValue("Sort")).toBe("saved-newest");
     expect(window.location.search).toBe("?genre=Kids&format=Essay&sort=uploaded-newest");
   });
@@ -170,6 +177,7 @@ describe("view states the list cannot honour", () => {
     first.unmount();
     renderImported();
     expect(selectValue("Group by")).toBe("none");
+    closeFilters(); // the panel has a heading of its own
     expect(document.querySelectorAll("h2").length).toBe(0);
   });
 

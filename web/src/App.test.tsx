@@ -5,6 +5,7 @@ import { App } from "./App";
 import { sampleLibrary } from "./data/sample";
 import { formatDuration } from "./lib/duration";
 import { filterVideos } from "./lib/library";
+import { chip, closeFilters, field, headerTotals } from "./lib/panelTestSteps";
 import { DEFAULT_VIEW_STATE } from "./lib/viewState";
 
 // Every sample video is fully classified (web/src/data/sample.test.ts checks it).
@@ -12,14 +13,6 @@ const SAMPLE = sampleLibrary.videos as ClassifiedVideo[];
 
 beforeEach(() => window.history.replaceState(null, "", "/"));
 afterEach(() => vi.restoreAllMocks());
-
-function chip(row: string, name: RegExp) {
-  return within(screen.getByRole("group", { name: row })).getByRole("button", { name });
-}
-
-function headerTotals(): string {
-  return document.querySelector(".header__totals")?.textContent ?? "";
-}
 
 function headerCount(): number {
   return Number.parseInt(headerTotals(), 10);
@@ -30,7 +23,7 @@ function cards(): HTMLElement[] {
 }
 
 function setSelect(label: string, value: string) {
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.change(field(label), { target: { value } });
 }
 
 function video(id: string, lengthSeconds: number): Video {
@@ -96,6 +89,7 @@ describe("App", () => {
     setSelect("Group by", "channel");
     expect(screen.getAllByRole("heading", { level: 2 }).length).toBeGreaterThan(1);
     setSelect("Group by", "none");
+    closeFilters(); // the panel has a heading of its own
     expect(screen.queryAllByRole("heading", { level: 2 }).length).toBe(0);
     expect(cards().length).toBe(SAMPLE.filter((v) => !v.hidden && !v.watched).length);
   });
@@ -160,8 +154,8 @@ describe("App", () => {
   it("starts in the view the address bar describes", () => {
     window.history.replaceState(null, "", "/?group=none&sort=shortest&genre=Music+%26+Relaxation");
     render(<App />);
-    expect((screen.getByLabelText("Group by") as HTMLSelectElement).value).toBe("none");
-    expect((screen.getByLabelText("Sort") as HTMLSelectElement).value).toBe("shortest");
+    expect((field("Group by") as HTMLSelectElement).value).toBe("none");
+    expect((field("Sort") as HTMLSelectElement).value).toBe("shortest");
     expect(chip("Genre", /^Music & Relaxation/).getAttribute("aria-pressed")).toBe("true");
     expect(headerCount()).toBe(filterVideos(SAMPLE, { ...DEFAULT_VIEW_STATE, genres: ["Music & Relaxation"] }).length);
   });
@@ -179,7 +173,7 @@ describe("App", () => {
     render(<App videos={[video("a", 600), watched]} />);
     expect(headerCount()).toBe(1);
     expect(screen.queryByText("Watched")).toBeNull();
-    fireEvent.click(screen.getByLabelText("Show watched"));
+    fireEvent.click(field("Show watched"));
     expect(headerCount()).toBe(2);
     expect(screen.getByText("Watched")).toBeTruthy();
   });
@@ -188,16 +182,16 @@ describe("App", () => {
     const hidden = { ...video("h", 300), hidden: true };
     render(<App videos={[video("a", 600), hidden]} />);
     expect(headerCount()).toBe(1);
-    fireEvent.click(screen.getByLabelText("Show hidden"));
+    fireEvent.click(field("Show hidden"));
     expect(headerCount()).toBe(2);
-    fireEvent.click(screen.getByLabelText("Show hidden"));
+    fireEvent.click(field("Show hidden"));
     expect(headerCount()).toBe(1);
   });
 
   it("opens the sample without its watched videos and Show watched brings them back", () => {
     render(<App />);
     const before = headerCount();
-    fireEvent.click(screen.getByLabelText("Show watched"));
+    fireEvent.click(field("Show watched"));
     expect(headerCount()).toBeGreaterThan(before);
   });
 });
@@ -319,6 +313,54 @@ describe("pre-QA2 fixes (M1-S)", () => {
     });
   });
 
+  describe("M5: the row of filters that are on", () => {
+    const row = () => screen.queryByRole("group", { name: "Filters that are on" });
+    const inRow = () => within(screen.getByRole("group", { name: "Filters that are on" }));
+
+    it("is not in the page when nothing is on", () => {
+      render(<App />);
+      expect(row()).toBeNull();
+    });
+
+    it("gains a chip for a genre, a length, a format, watched and hidden, in that order", () => {
+      render(<App />);
+      fireEvent.click(field("Show hidden"));
+      fireEvent.click(field("Show watched"));
+      setSelect("Format", SAMPLE[0].format);
+      fireEvent.click(chip("Length", /^5–20/));
+      fireEvent.click(chip("Genre", /^Tech & Apps/));
+      const labels = [...(row() as HTMLElement).querySelectorAll(".chip__name")].map((el) => el.textContent);
+      expect(labels).toEqual(["Tech & Apps", "5–20", SAMPLE[0].format, "Watched shown", "Hidden shown"]);
+    });
+
+    it("removes only the chip whose × is pressed, and the list and address bar follow", () => {
+      render(<App />);
+      fireEvent.click(chip("Genre", /^Tech & Apps/));
+      fireEvent.click(field("Show watched"));
+      fireEvent.click(inRow().getByRole("button", { name: "Remove filter Tech & Apps" }));
+      expect(inRow().getByText("Watched shown")).toBeTruthy();
+      expect(inRow().queryByText("Tech & Apps")).toBeNull();
+      expect(window.location.search).not.toContain("genre");
+      expect((field("Show watched") as HTMLInputElement).checked).toBe(true);
+    });
+
+    it("offers Clear all from two chips on, and it does what Clear filters does", () => {
+      render(<App />);
+      setSelect("Sort", "shortest");
+      fireEvent.click(chip("Genre", /^Tech & Apps/));
+      expect(within(row() as HTMLElement).queryByRole("button", { name: "Clear all" })).toBeNull();
+      fireEvent.change(searchBox(), { target: { value: "a" } });
+      fireEvent.click(field("Show watched"));
+      const clearAll = inRow().getByRole("button", { name: "Clear all" });
+      clearAll.focus();
+      fireEvent.click(clearAll);
+      expect(row()).toBeNull();
+      expect(searchBox().value).toBe("");
+      expect((field("Sort") as HTMLSelectElement).value).toBe("shortest");
+      expect(document.activeElement).toBe(searchBox());
+    });
+  });
+
   it("S5: a number the address bar cannot hold leaves Suggest disabled", () => {
     render(<App videos={fewVideos} />);
     const suggest = screen.getByRole("button", { name: "Suggest" }) as HTMLButtonElement;
@@ -337,19 +379,19 @@ describe("pre-QA2 fixes (M1-S)", () => {
     fireEvent.change(minutesInput(), { target: { value: "30" } });
     fireEvent.click(screen.getByRole("button", { name: "Suggest" }));
     fireEvent.click(chip("Genre", /^Tech & Apps/));
-    fireEvent.click(screen.getByLabelText("Show watched"));
-    fireEvent.click(screen.getByLabelText("Show hidden"));
+    fireEvent.click(field("Show watched"));
+    fireEvent.click(field("Show hidden"));
     fireEvent.change(searchBox(), { target: { value: "zzzzqqqq" } });
     expect(cards().length).toBe(0);
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(cards().length).toBeGreaterThan(0);
-    expect((screen.getByLabelText("Group by") as HTMLSelectElement).value).toBe("channel");
-    expect((screen.getByLabelText("Sort") as HTMLSelectElement).value).toBe("shortest");
+    expect((field("Group by") as HTMLSelectElement).value).toBe("channel");
+    expect((field("Sort") as HTMLSelectElement).value).toBe("shortest");
     expect(minutesInput().value).toBe("30");
     expect(searchBox().value).toBe("");
     expect(chip("Genre", /^All/).getAttribute("aria-pressed")).toBe("true");
-    expect((screen.getByLabelText("Show watched") as HTMLInputElement).checked).toBe(false);
-    expect((screen.getByLabelText("Show hidden") as HTMLInputElement).checked).toBe(false);
+    expect((field("Show watched") as HTMLInputElement).checked).toBe(false);
+    expect((field("Show hidden") as HTMLInputElement).checked).toBe(false);
     expect(window.location.search).toBe("?group=channel&sort=shortest&minutes=30");
   });
 });
