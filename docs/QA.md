@@ -226,6 +226,13 @@ that reply as a pass of the whole list, not a point-by-point confirmation; any i
 The two questions under "To decide" got no remark and stay as they are: no second try for videos left under
 "No genre yet", and the genre list as it stands.
 
+## Session 9 — 2026-12-11 · M5 filters behind a panel (`m5-filter-panel`, `0c91fed`) · QA1
+
+The list is "Hand-test list for QA1" in `docs/M5/M5.md` (six steps on the phone, five on the laptop, and five
+things to decide that each have a default in place), tested on the published site. The Worker is unchanged.
+
+**QA1 result:** not yet.
+
 <!-- One section per QA round:
 
 ## Session 1 — YYYY-MM-DD · M1 <title> (`<branch>`)
