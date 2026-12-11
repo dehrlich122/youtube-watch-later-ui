@@ -164,7 +164,7 @@ Worker, on her real list (1,743 videos, all labelled "done", none skipped) and t
 **QA1 result:** "went through everything it's working" *(Owner, 2026-12-05)*. The labelling pass ran on the live
 Worker without the CPU error the spec warned of. One finding, QA-006.
 
-### QA-006 · The genre list does not fit her list · Open
+### QA-006 · The genre list does not fit her list · Verified
 
 - **Area:** the genre list (`shared/src/video.ts` `GENRES`), the labelling instruction, the stored labels.
 - **Observed:** the 20 genres were chosen for the sample. On her list "Travel" (313) mixed place documentaries with
@@ -191,6 +191,7 @@ Worker without the CPU error the spec warned of. One finding, QA-006.
     label is wrong) got no remark; they stay as the spec has them. No video on her list was skipped.
 - **Fixed** in `30b86af` (2026-12-05): the new list, and a version on each video's labels so everything stored is
   labelled again by the ordinary loop (`docs/M4/M4.md`, "M4-7"). Awaiting retest.
+- **Verified** by the owner, 2026-12-11.
 
 ## Session 8 — 2026-12-05 · M4, retest list for QA2 (`m4-genres`)
 
@@ -223,6 +224,11 @@ To decide:
 - Carried from the review, neither urgent: the five copies of `isRecord`; the Worker's CPU on a much larger list.
 
 Then the merge of PR #4, which is the owner's.
+
+**QA2 result:** passed. "It's working." *(Owner, 2026-12-11)* No findings. This is the orchestrator's reading of
+that reply as a pass of the whole list, not a point-by-point confirmation; any item can be reopened as a QA item.
+The two questions under "To decide" got no remark and stay as they are: no second try for videos left under
+"No genre yet", and the genre list as it stands.
 
 <!-- One section per QA round:
 
