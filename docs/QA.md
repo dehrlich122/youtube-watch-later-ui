@@ -238,6 +238,28 @@ search box too; "Filters" stays as the label; on Android, Back closes the sheet 
 eleven steps as passed is the orchestrator's reading of a reply that named no fault, not a point-by-point
 confirmation; any step can be reopened as a QA item (the next is QA-007).
 
+## Session 10 — 2026-12-11 · M5, retest list for QA2 (`m5-filter-panel`, merge `a8091ed`)
+
+QA1 had no findings, so there is no fix to retest. Since QA1: the pre-QA2 pass (`M5-S`, `docs/M5/M5.md`), which
+removed repeats in the tests and in the panel's source and changes nothing a user sees. `npm run check` exits 0
+on the merged tree, and the panel was looked at in a browser after the stylesheet change. The Worker is
+unchanged; the site is published by this branch's push.
+
+1. **A glance is enough:** open the site, open "Filters", choose two filters, close. The sheet, its last row
+   ("Clear all", "Show N videos") and the chips under the search box look and work as they did at QA1.
+
+To decide (each has "leave it" as the default; neither is a fault):
+
+- **Which name a channel's chip shows** when a channel was renamed between two imports, or has an id and no
+  name: the chip and the "Group by Channel" heading follow different rules today, as they did before M5.
+  Recommended: leave it until it is seen on the real list.
+- **A thousands separator in the list's counts** ("Show 1,204 videos"). The import page's count has one, the
+  list's counts do not. Recommended: leave it.
+
+Then the merge of PR #6, which is the owner's.
+
+**QA2 result:** not yet.
+
 <!-- One section per QA round:
 
 ## Session 1 — YYYY-MM-DD · M1 <title> (`<branch>`)
