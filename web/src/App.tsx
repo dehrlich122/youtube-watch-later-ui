@@ -3,6 +3,7 @@ import type { Video } from "shared";
 import { ActiveFilters } from "./components/ActiveFilters";
 import { EmptyState, NoListYet } from "./components/EmptyState";
 import { FilterPanel } from "./components/FilterPanel";
+import { FilterSheet } from "./components/FilterSheet";
 import { type AccountProps, Header } from "./components/Header";
 import { ImportPage } from "./components/ImportPage";
 import { MarkLine, useMarking } from "./components/MarkLine";
@@ -197,9 +198,13 @@ function ListPage({ videos: stored, imported, markOwner, unreachable, sync, onGo
       <EnrichmentLine enrichment={sync.enrichment} onRetry={sync.retryEnrichment} />
       <LabellingLine labelling={sync.labelling} onRetry={sync.retryLabelling} />
       <MarkLine marking={marking} />
-      <SearchBox value={state.search} inputRef={searchRef} onChange={(search) => change({ search })} />
+      <div className="toolbar">
+        <SearchBox value={state.search} inputRef={searchRef} onChange={(search) => change({ search })} />
+        <FilterSheet activeCount={active.length} resultCount={count} onClearAll={clearFilters}>
+          <FilterPanel state={state} counts={counts} present={present} onChange={change} />
+        </FilterSheet>
+      </div>
       <ActiveFilters filters={active} onRemove={change} onClearAll={clearFilters} />
-      <FilterPanel state={state} counts={counts} present={present} onChange={change} />
       <MinutesPicker
         minutes={state.minutes}
         pick={pick}

@@ -23,6 +23,7 @@
   --color-banner-bg: #fff4d6;
   --color-banner-text: #3a2f0b;
   --color-on-genre: #ffffff;
+  --color-backdrop: rgb(0 0 0 / 0.4);
 
   --genre-productivity-planning: #5f7a1f;
   --genre-psychology-mental-health: #8a5fa8;
@@ -87,6 +88,7 @@
     --color-focus: #7aa7ff;
     --color-banner-bg: #3a2f0b;
     --color-banner-text: #fff4d6;
+    --color-backdrop: rgb(0 0 0 / 0.6);
 
     --shadow-card: 0 1px 2px rgb(0 0 0 / 0.5);
   }

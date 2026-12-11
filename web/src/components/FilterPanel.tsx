@@ -68,18 +68,6 @@ export function FilterPanel({ state, counts, present, onChange }: FilterPanelPro
             onChange={(value) => onChange({ formats: value === "" ? [] : [value as Format] })}
           />
         ) : null}
-        <SelectField
-          label="Group by"
-          value={state.group}
-          options={availableGroups(present).map((key) => ({ value: key, label: GROUP_LABELS[key] }))}
-          onChange={(value) => onChange({ group: value as ViewState["group"] })}
-        />
-        <SelectField
-          label="Sort"
-          value={state.sort}
-          options={availableSorts(present).map((key) => ({ value: key, label: SORT_LABELS[key] }))}
-          onChange={(value) => onChange({ sort: value as ViewState["sort"] })}
-        />
         <label className="check">
           <input
             type="checkbox"
@@ -98,6 +86,21 @@ export function FilterPanel({ state, counts, present, onChange }: FilterPanelPro
         </label>
       </div>
       {note ? <p className="filters__note">{note}</p> : null}
+      <h3 className="filters__heading">View</h3>
+      <div className="controls">
+        <SelectField
+          label="Group by"
+          value={state.group}
+          options={availableGroups(present).map((key) => ({ value: key, label: GROUP_LABELS[key] }))}
+          onChange={(value) => onChange({ group: value as ViewState["group"] })}
+        />
+        <SelectField
+          label="Sort"
+          value={state.sort}
+          options={availableSorts(present).map((key) => ({ value: key, label: SORT_LABELS[key] }))}
+          onChange={(value) => onChange({ sort: value as ViewState["sort"] })}
+        />
+      </div>
     </div>
   );
 }

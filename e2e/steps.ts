@@ -70,6 +70,24 @@ export async function importedList(page: Page, options: Parameters<typeof import
   return app;
 }
 
+/**
+ * Opens the filters panel (unless it is already open) and returns it. While it is open the page behind it is inert:
+ * a card or the header can be used again only after `closeFilters`.
+ */
+export async function openFilters(app: Page): Promise<Locator> {
+  const dialog = app.getByRole("dialog", { name: "Filters" });
+  if (!(await dialog.isVisible())) await app.getByRole("button", { name: /^Filters/ }).click();
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** Closes the filters panel with its last button ("Show 37 videos") and waits until it is gone. */
+export async function closeFilters(app: Page): Promise<void> {
+  const dialog = app.getByRole("dialog", { name: "Filters" });
+  await dialog.getByRole("button", { name: /^Show \d+ videos?$/ }).click();
+  await expect(dialog).toBeHidden();
+}
+
 /** The ids of the cards on the page, in the order shown. */
 export async function cardIds(app: Page): Promise<string[]> {
   const links = await app.locator("article a.card__link").evaluateAll((anchors) => anchors.map((anchor) => (anchor as HTMLAnchorElement).href));

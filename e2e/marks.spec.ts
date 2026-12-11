@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { cardFor, cards, expectList, FIXTURE_VIDEOS, signedInTest as test, signIn } from "./helpers";
-import { cardButton, importedList, markLine, markSaved } from "./steps";
+import { cardButton, closeFilters, importedList, markLine, markSaved, openFilters } from "./steps";
 
 const VIDEO = FIXTURE_VIDEOS[0];
 const OTHERS = FIXTURE_VIDEOS.slice(1);
@@ -25,7 +25,9 @@ test("a video marked watched on one device is out of the default view on the oth
 
   await second.reload();
   await expectList(second, OTHERS);
+  await openFilters(second);
   await second.getByLabel("Show watched").check();
+  await closeFilters(second);
   await expect(cards(second)).toHaveCount(FIXTURE_VIDEOS.length);
   await expect(cardButton(second, VIDEO, "Mark not watched")).toBeVisible();
   await expect(cardFor(second, VIDEO.id).getByText("Watched", { exact: true })).toBeVisible();
@@ -45,7 +47,9 @@ test("a video marked hidden on one device is out of the default view on the othe
 
   await second.reload();
   await expectList(second, OTHERS);
+  await openFilters(second);
   await second.getByLabel("Show hidden").check();
+  await closeFilters(second);
   await expect(cards(second)).toHaveCount(FIXTURE_VIDEOS.length);
   await expect(cardButton(second, VIDEO, "Unhide")).toBeVisible();
   await expect(cardFor(second, VIDEO.id).getByText("Hidden", { exact: true })).toBeVisible();
@@ -68,7 +72,9 @@ test("Watched takes the card out of the default view, Undo brings it back, and a
   await markSaved(app, VIDEO, "Mark watched");
   await reloadFromWorker(app);
   await expectList(app, OTHERS);
+  await openFilters(app);
   await app.getByLabel("Show watched").check();
+  await closeFilters(app);
   await expect(cardButton(app, VIDEO, "Mark not watched")).toBeVisible();
 
   // "Not watched" takes it back, and that is kept too.
@@ -96,7 +102,9 @@ test("Hide takes the card out of the default view, Undo brings it back, Unhide s
   await markSaved(app, VIDEO, "Hide");
   await reloadFromWorker(app);
   await expectList(app, OTHERS);
+  await openFilters(app);
   await app.getByLabel("Show hidden").check();
+  await closeFilters(app);
   await expect(cardButton(app, VIDEO, "Unhide")).toBeVisible();
 
   await markSaved(app, VIDEO, "Unhide");

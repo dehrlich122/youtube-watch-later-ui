@@ -4,7 +4,7 @@
 import { expect } from "@playwright/test";
 import { LOGGED_DETAIL_FIELDS } from "../shared/src/youtube";
 import { cardFor, cards, expectList, FIXTURE_VIDEOS, importFromWatchLater, seeList, signedInTest as test } from "./helpers";
-import { cardIds, copiedVideos, readJsonDownload, type StandInItem, standInDetails, waitForDetails } from "./steps";
+import { cardIds, closeFilters, copiedVideos, openFilters, readJsonDownload, type StandInItem, standInDetails, waitForDetails } from "./steps";
 
 const IDS = FIXTURE_VIDEOS.map((video) => video.id);
 
@@ -45,6 +45,7 @@ test("sorting by upload date orders the cards by the dates YouTube gave", async 
     [...IDS].sort((a, b) => (newestFirst ? -1 : 1) * (dates.get(a) ?? "").localeCompare(dates.get(b) ?? ""));
 
   // One flat grid, so the order on the page is the sort's.
+  await openFilters(app);
   await app.getByLabel("Group by").selectOption({ label: "None" });
   const sort = app.getByLabel("Sort");
   await expect(sort.locator('option[value="uploaded-newest"]')).toHaveText("Newest upload");
@@ -53,6 +54,7 @@ test("sorting by upload date orders the cards by the dates YouTube gave", async 
   await expect.poll(() => cardIds(app)).toEqual(byDate(true));
   await sort.selectOption({ label: "Oldest upload" });
   await expect.poll(() => cardIds(app)).toEqual(byDate(false));
+  await closeFilters(app);
 });
 
 test("a video YouTube does not know is taken off the list, and the import still finishes", async ({ page }) => {
