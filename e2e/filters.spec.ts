@@ -90,11 +90,15 @@ test.describe("on a phone", () => {
 
   test("open, the sheet fills the width, sits on the bottom edge, stays under 90% of the height and keeps its last row in view", async ({ page }) => {
     const app = await open(page);
+    // The scrollbar's reserved gutter is the browser's, so the panel ends where the page does. The root's box, not clientWidth: clientWidth counts the reserved gutter.
+    const pageWidth = await app.evaluate(() => document.documentElement.getBoundingClientRect().width);
     const dialog = await openFilters(app);
     await settled(dialog);
     const sheet = await box(dialog);
     expect(Math.abs(sheet.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(sheet.width - PHONE.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(sheet.width - pageWidth)).toBeLessThanOrEqual(1);
+    const closeBox = await box(dialog.getByRole("button", { name: "Close filters" }));
+    expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(pageWidth - 8);
     expect(Math.abs(sheet.y + sheet.height - PHONE.height)).toBeLessThanOrEqual(1);
     expect(sheet.height).toBeLessThanOrEqual(PHONE.height * 0.9 + 1);
 
@@ -242,13 +246,17 @@ test.describe("on a wide screen", () => {
     const app = await open(page);
     const view = app.viewportSize();
     if (view === null) throw new Error("no viewport");
+    // The scrollbar's reserved gutter is the browser's, so the panel ends where the page does. The root's box, not clientWidth: clientWidth counts the reserved gutter.
+    const pageWidth = await app.evaluate(() => document.documentElement.getBoundingClientRect().width);
     const dialog = await openFilters(app);
     await settled(dialog);
     const drawer = await box(dialog);
-    expect(Math.abs(drawer.x + drawer.width - view.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(drawer.x + drawer.width - pageWidth)).toBeLessThanOrEqual(1);
+    const closeBox = await box(dialog.getByRole("button", { name: "Close filters" }));
+    expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(pageWidth - 8);
     expect(Math.abs(drawer.y)).toBeLessThanOrEqual(1);
     expect(Math.abs(drawer.height - view.height)).toBeLessThanOrEqual(1);
-    expect(drawer.width).toBeLessThan(view.width / 2);
+    expect(drawer.width).toBeLessThan(pageWidth / 2);
     const first = await box(cards(app).first());
     expect(first.x + first.width).toBeLessThanOrEqual(drawer.x);
 

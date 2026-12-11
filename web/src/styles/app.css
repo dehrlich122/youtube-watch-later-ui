@@ -335,7 +335,7 @@ dialog.sheet[open] {
   flex-direction: column;
   position: fixed;
   inset: auto 0 0 0;
-  width: 100vw; /* the viewport including the reserved scrollbar gutter, so the sheet covers it */
+  width: 100%;
   max-width: none;
   height: auto;
   max-height: 90dvh;
@@ -417,7 +417,7 @@ html {
   }
 
   dialog.sheet[open] {
-    inset: 0 calc(100% - 100vw) 0 auto; /* a negative right edge: out over the reserved gutter */
+    inset: 0 0 0 auto;
     width: calc(var(--space-7) * 8);
     max-width: 100%;
     height: 100dvh;
