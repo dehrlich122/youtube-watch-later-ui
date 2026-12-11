@@ -111,6 +111,14 @@ test.describe("on a phone", () => {
     }
   });
 
+  test("opening puts the cursor on Close filters, the backdrop is the dark one and a drag in the body stays in it", async ({ page }) => {
+    const app = await open(page);
+    const dialog = await openFilters(app);
+    await expect(dialog.getByRole("button", { name: "Close filters" })).toBeFocused();
+    expect(await dialog.evaluate((element) => getComputedStyle(element, "::backdrop").backgroundColor)).toBe("rgba(0, 0, 0, 0.4)");
+    expect(await dialog.locator(".sheet__body").evaluate((element) => getComputedStyle(element).overscrollBehaviorY)).toBe("contain");
+  });
+
   test("while the panel is open the page behind does not scroll, and it scrolls again once closed", async ({ page }) => {
     const app = await open(page);
     await app.evaluate(() => window.scrollTo(0, 150));
@@ -249,6 +257,18 @@ test.describe("on a wide screen", () => {
     await chip(dialog, "Genre", HISTORY).click();
     await expect(header).not.toHaveText(before ?? "");
     await expect(dialog).toBeVisible();
+  });
+
+  test("opening puts the cursor on Close filters, keeps the list where it was and lightens the backdrop", async ({ page }) => {
+    const app = await open(page);
+    expect(await app.evaluate(() => getComputedStyle(document.documentElement).scrollbarGutter)).toBe("stable");
+    const before = (await box(cards(app).first())).x;
+    const dialog = await openFilters(app);
+    await settled(dialog);
+    await expect(dialog.getByRole("button", { name: "Close filters" })).toBeFocused();
+    expect((await box(cards(app).first())).x).toBe(before);
+    expect(await dialog.evaluate((element) => getComputedStyle(element, "::backdrop").backgroundColor)).toBe("rgba(0, 0, 0, 0.12)");
+    expect(await dialog.locator(".sheet__body").evaluate((element) => getComputedStyle(element).overscrollBehaviorY)).toBe("contain");
   });
 
   test("Esc closes the drawer and the cursor goes back to Filters; Group by and Sort work from it", async ({ page }) => {

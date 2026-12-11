@@ -1,4 +1,5 @@
 import { type ReactNode, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 interface FilterSheetProps {
   /** How many filters are on: the number on the button. */
@@ -21,8 +22,9 @@ export function FilterSheet({ activeCount, resultCount, onClearAll, children }: 
   const show = () => {
     const dialog = dialogRef.current;
     if (dialog === null || dialog.open) return;
+    // Draw the contents first: the browser focuses the first control when the dialog opens, so they have to exist by then.
+    flushSync(() => setOpen(true));
     dialog.showModal();
-    setOpen(true);
   };
   const hide = () => dialogRef.current?.close();
 
@@ -58,6 +60,9 @@ export function FilterSheet({ activeCount, resultCount, onClearAll, children }: 
             </div>
             <div className="sheet__body">{children}</div>
             <div className="sheet__foot">
+              <p className="visually-hidden" role="status">
+                {resultCount === 1 ? "1 video" : `${resultCount} videos`}
+              </p>
               <button type="button" className="button" onClick={onClearAll}>
                 Clear all
               </button>

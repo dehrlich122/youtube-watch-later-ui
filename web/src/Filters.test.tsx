@@ -64,8 +64,18 @@ describe("opening the panel", () => {
     render(<App videos={ONE} imported />);
     const panel = openPanel();
     expect(panel.getByRole("button", { name: "Show 1 video" })).toBeTruthy();
+    expect(panel.getByRole("status").textContent).toBe("1 video");
+    // Behind a modal dialog the search box is inert, so the text goes in with the panel closed.
+    fireEvent.click(lastButton());
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzzzqqqq" } });
-    expect(panel.getByRole("button", { name: "Show 0 videos" })).toBeTruthy();
+    expect(openPanel().getByRole("button", { name: "Show 0 videos" })).toBeTruthy();
+  });
+
+  it("keeps a status line with the count, which follows a choice", () => {
+    render(<App />);
+    const panel = openPanel();
+    fireEvent.click(chipIn(panel, "Genre", /^Tech & Apps/));
+    expect(panel.getByRole("status").textContent).toBe(lastButton().textContent?.replace("Show ", ""));
   });
 });
 
@@ -134,11 +144,11 @@ describe("the count on the button", () => {
 describe("Clear all in the panel", () => {
   it("clears what Clear filters clears, keeps group and sort, and leaves the panel open", () => {
     render(<App />);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "a" } });
     const panel = openPanel();
     fireEvent.change(panel.getByLabelText("Sort"), { target: { value: "shortest" } });
     fireEvent.click(chipIn(panel, "Genre", /^Tech & Apps/));
     fireEvent.click(panel.getByLabelText("Show watched"));
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "a" } });
     expect(filtersButton().textContent).toBe("Filters (2)");
     fireEvent.click(panel.getByRole("button", { name: "Clear all" }));
     expect(filtersButton().textContent).toBe("Filters");
