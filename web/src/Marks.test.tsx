@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "./App";
 import { gate, libraryOf, storedVideo, type WorkerAnswer, type WorkerKey, type WorkerStep, worker } from "./lib/importTestBuilders";
+import { headerTotals, openFilters } from "./lib/panelTestSteps";
 import { saveSession } from "./lib/session";
 import { memoryStore } from "./lib/storage";
 
@@ -14,11 +15,6 @@ const saved = (video: object): { body: unknown } => ({ body: video });
 const refused: WorkerStep = { status: 500, body: { code: "internal", message: "Something went wrong on the server." } };
 
 beforeEach(() => window.history.replaceState(null, "", "/"));
-
-/** The "Show watched" and "Show hidden" boxes sit in the filters panel: open it, unless it already is open. */
-function openFilters() {
-  if (document.querySelector("dialog[open]") === null) fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
-}
 
 function startApp(script: Partial<Record<WorkerKey, WorkerStep[]>>, options: { signedOut?: boolean; listWaitsFor?: Promise<void> } = {}) {
   const store = memoryStore();
@@ -35,7 +31,6 @@ function startApp(script: Partial<Record<WorkerKey, WorkerStep[]>>, options: { s
   return server;
 }
 
-const totals = () => document.querySelector(".header__totals")?.textContent ?? "";
 // The mark line is the one `.sync-line` that is neither the details line nor the labelling line (`data-line` marks those two).
 const markLine = () => document.querySelector(".sync-line:not([data-line])") as HTMLElement;
 const patches = (server: ReturnType<typeof worker>) => server.calls.filter((call) => call.key.startsWith("PATCH"));
@@ -103,10 +98,10 @@ describe("marking", () => {
   it("'Watched' sends { watched: true }, the card leaves at once and the count falls", async () => {
     const server = startApp({ "PATCH /video/aaaaaaaaaaa": [saved({ ...A, watched: true })] });
     await screen.findByText("My own talk");
-    expect(totals()).toMatch(/^2 videos/);
+    expect(headerTotals()).toMatch(/^2 videos/);
     fireEvent.click(screen.getByRole("button", { name: "Mark watched: My own talk" }));
     expect(screen.queryByText("My own talk", { selector: "h3" })).toBeNull();
-    expect(totals()).toMatch(/^1 video/);
+    expect(headerTotals()).toMatch(/^1 video/);
     await waitFor(() => expect(patches(server)).toHaveLength(1));
     expect(patches(server)[0]).toMatchObject({ key: "PATCH /video/aaaaaaaaaaa", body: { watched: true }, auth: "Bearer tok-1" });
     expect(markLine().textContent).toBe("Marked watched: My own talk. Undo");
