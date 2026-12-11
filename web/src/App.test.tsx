@@ -5,6 +5,7 @@ import { App } from "./App";
 import { sampleLibrary } from "./data/sample";
 import { formatDuration } from "./lib/duration";
 import { filterVideos } from "./lib/library";
+import { chip, closeFilters, field, headerTotals } from "./lib/panelTestSteps";
 import { DEFAULT_VIEW_STATE } from "./lib/viewState";
 
 // Every sample video is fully classified (web/src/data/sample.test.ts checks it).
@@ -12,30 +13,6 @@ const SAMPLE = sampleLibrary.videos as ClassifiedVideo[];
 
 beforeEach(() => window.history.replaceState(null, "", "/"));
 afterEach(() => vi.restoreAllMocks());
-
-/** The filters are in a panel behind the "Filters" button: open it, unless it already is. */
-function openFilters() {
-  if (document.querySelector("dialog[open]") === null) fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
-}
-
-function closeFilters() {
-  if (document.querySelector("dialog[open]") !== null) fireEvent.click(screen.getByRole("button", { name: "Close filters" }));
-}
-
-/** A control of the filters panel, found by its label, with the panel opened first. */
-function field(label: string) {
-  openFilters();
-  return screen.getByLabelText(label);
-}
-
-function chip(row: string, name: RegExp) {
-  openFilters();
-  return within(screen.getByRole("group", { name: row })).getByRole("button", { name });
-}
-
-function headerTotals(): string {
-  return document.querySelector(".header__totals")?.textContent ?? "";
-}
 
 function headerCount(): number {
   return Number.parseInt(headerTotals(), 10);

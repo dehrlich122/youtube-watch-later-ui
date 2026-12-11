@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "./App";
 import { storedVideo } from "./lib/importTestBuilders";
+import { chip, headerTotals } from "./lib/panelTestSteps";
 
 beforeEach(() => window.history.replaceState(null, "", "/"));
 
@@ -14,9 +15,6 @@ const openPanel = () => {
   fireEvent.click(filtersButton());
   return within(dialogElement());
 };
-const headerTotals = () => document.querySelector(".header__totals")?.textContent ?? "";
-const chipIn = (panel: ReturnType<typeof within>, row: string, name: RegExp) =>
-  within(panel.getByRole("group", { name: row })).getByRole("button", { name });
 const lastButton = () => within(dialogElement()).getByRole("button", { name: /^Show \d+ videos?$/ });
 const activeChips = () => document.querySelectorAll(".active-filters .chip--tag").length;
 
@@ -50,9 +48,9 @@ describe("opening the panel", () => {
 
   it("applies a choice at once: the address bar, the totals and the last button follow, and the panel stays open", () => {
     render(<App />);
-    const panel = openPanel();
+    openPanel();
     const before = lastButton().textContent;
-    fireEvent.click(chipIn(panel, "Genre", /^Tech & Apps/));
+    fireEvent.click(chip("Genre", /^Tech & Apps/));
     expect(window.location.search).toBe("?genre=Tech+%26+Apps");
     expect(dialogElement().hasAttribute("open")).toBe(true);
     const count = Number.parseInt(headerTotals(), 10);
@@ -74,7 +72,7 @@ describe("opening the panel", () => {
   it("keeps a status line with the count, which follows a choice", () => {
     render(<App />);
     const panel = openPanel();
-    fireEvent.click(chipIn(panel, "Genre", /^Tech & Apps/));
+    fireEvent.click(chip("Genre", /^Tech & Apps/));
     expect(panel.getByRole("status").textContent).toBe(lastButton().textContent?.replace("Show ", ""));
   });
 });
@@ -90,7 +88,7 @@ describe("closing the panel", () => {
   it.each(ways)("by %s leaves every choice on and the controls out of the page", (_name, close) => {
     render(<App />);
     const panel = openPanel();
-    fireEvent.click(chipIn(panel, "Genre", /^Tech & Apps/));
+    fireEvent.click(chip("Genre", /^Tech & Apps/));
     fireEvent.click(panel.getByLabelText("Show watched"));
     const search = window.location.search;
     const totals = headerTotals();
@@ -104,7 +102,7 @@ describe("closing the panel", () => {
     expect(screen.getByRole("button", { name: "Remove filter Tech & Apps" })).toBeTruthy();
     // And it opens again with the choices still on.
     const again = openPanel();
-    expect(chipIn(again, "Genre", /^Tech & Apps/).getAttribute("aria-pressed")).toBe("true");
+    expect(chip("Genre", /^Tech & Apps/).getAttribute("aria-pressed")).toBe("true");
     expect((again.getByLabelText("Show watched") as HTMLInputElement).checked).toBe(true);
   });
 
@@ -122,9 +120,9 @@ describe("the count on the button", () => {
     render(<App />);
     expect(filtersButton().textContent).toBe("Filters");
     const panel = openPanel();
-    fireEvent.click(chipIn(panel, "Genre", /^Tech & Apps/));
+    fireEvent.click(chip("Genre", /^Tech & Apps/));
     expect(filtersButton().textContent).toBe("Filters (1)");
-    fireEvent.click(chipIn(panel, "Length", /^5–20/));
+    fireEvent.click(chip("Length", /^5–20/));
     fireEvent.click(panel.getByLabelText("Show watched"));
     expect(filtersButton().textContent).toBe("Filters (3)");
     expect(activeChips()).toBe(3);
@@ -147,14 +145,14 @@ describe("Clear all in the panel", () => {
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "a" } });
     const panel = openPanel();
     fireEvent.change(panel.getByLabelText("Sort"), { target: { value: "shortest" } });
-    fireEvent.click(chipIn(panel, "Genre", /^Tech & Apps/));
+    fireEvent.click(chip("Genre", /^Tech & Apps/));
     fireEvent.click(panel.getByLabelText("Show watched"));
     expect(filtersButton().textContent).toBe("Filters (2)");
     fireEvent.click(panel.getByRole("button", { name: "Clear all" }));
     expect(filtersButton().textContent).toBe("Filters");
     expect(window.location.search).toBe("?sort=shortest");
     expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("");
-    expect(chipIn(panel, "Genre", /^All/).getAttribute("aria-pressed")).toBe("true");
+    expect(chip("Genre", /^All/).getAttribute("aria-pressed")).toBe("true");
     expect((panel.getByLabelText("Show watched") as HTMLInputElement).checked).toBe(false);
     expect(dialogElement().hasAttribute("open")).toBe(true);
   });

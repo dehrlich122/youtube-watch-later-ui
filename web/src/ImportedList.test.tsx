@@ -5,6 +5,7 @@ import { LABELS_VERSION, type Video } from "shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "./App";
 import { T0, storedVideo } from "./lib/importTestBuilders";
+import { chip, closeFilters, field, headerTotals, openFilters } from "./lib/panelTestSteps";
 
 const LIST: Video[] = [
   storedVideo("aaaaaaaaaaa", { title: "Zeta talk", channelName: "Chan One", channelId: "UC-one", lengthSeconds: 600, position: 1 }),
@@ -19,19 +20,7 @@ beforeEach(() => window.history.replaceState(null, "", "/"));
 const renderImported = (videos: Video[] = LIST) => render(<App videos={videos} imported />);
 const cards = () => [...document.querySelectorAll<HTMLElement>("article")];
 const cardOf = (title: string) => cards().find((card) => card.textContent?.includes(title)) as HTMLElement;
-// The filters sit in a panel behind the "Filters" button: these open it, unless it already is open.
-const openFilters = () => {
-  if (document.querySelector("dialog[open]") === null) fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
-};
-const closeFilters = () => {
-  if (document.querySelector("dialog[open]") !== null) fireEvent.click(screen.getByRole("button", { name: "Close filters" }));
-};
-const field = (label: string) => {
-  openFilters();
-  return screen.getByLabelText(label);
-};
 const optionsOf = (label: string) => [...(field(label) as HTMLSelectElement).options].map((option) => option.value);
-const countText = () => document.querySelector(".header__totals")?.textContent ?? "";
 const sectionNames = () => [...document.querySelectorAll(".section__name")].map((name) => name.textContent);
 const selectValue = (label: string) => (field(label) as HTMLSelectElement).value;
 const choose = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
@@ -95,7 +84,7 @@ describe("controls for a list with no genre, format or upload date", () => {
   it("counts only the videos that are available, and shows them in Watch Later order", () => {
     window.history.replaceState(null, "", "/?group=none");
     renderImported();
-    expect(Number.parseInt(countText(), 10)).toBe(4);
+    expect(Number.parseInt(headerTotals(), 10)).toBe(4);
     expect(cards().map((card) => card.querySelector("h3")?.textContent)).toEqual([
       "Zeta talk",
       "Mid talk",
@@ -114,8 +103,7 @@ describe("controls for a list with no genre, format or upload date", () => {
       "Mid talk",
       "Alpha talk",
     ]);
-    openFilters();
-    fireEvent.click(within(screen.getByRole("group", { name: "Length" })).getByRole("button", { name: /^5–20/ }));
+    fireEvent.click(chip("Length", /^5–20/));
     expect(cards().map((card) => card.querySelector("h3")?.textContent)).toEqual(["Delta talk", "Zeta talk"]);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "name only" } });
     expect(cards().length).toBe(0);
@@ -167,7 +155,7 @@ describe("view states the list cannot honour", () => {
   it("ignores a genre and a format filter and an upload sort, without rewriting the address", () => {
     window.history.replaceState(null, "", "/?genre=Kids&format=Essay&sort=uploaded-newest");
     renderImported();
-    expect(Number.parseInt(countText(), 10)).toBe(4);
+    expect(Number.parseInt(headerTotals(), 10)).toBe(4);
     expect(selectValue("Sort")).toBe("saved-newest");
     expect(window.location.search).toBe("?genre=Kids&format=Essay&sort=uploaded-newest");
   });
