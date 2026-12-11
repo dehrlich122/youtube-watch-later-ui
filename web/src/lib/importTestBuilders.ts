@@ -20,7 +20,7 @@ export const refusingStore: KeyValueStore = {
 
 // A fake Worker for the tests of the synced list: each route answers its steps in turn (the last repeats), and every
 // request is noted. A step may be a function that waits for a `gate()` to open.
-export type WorkerKey = "GET /library" | "POST /import" | "POST /enrich" | "GET /log" | `PATCH /video/${string}`;
+export type WorkerKey = "GET /library" | "POST /import" | "POST /enrich" | "POST /classify" | "GET /log" | `PATCH /video/${string}`;
 export type WorkerAnswer = { status?: number; body: unknown } | "network-error";
 export type WorkerStep = WorkerAnswer | (() => Promise<WorkerAnswer>);
 

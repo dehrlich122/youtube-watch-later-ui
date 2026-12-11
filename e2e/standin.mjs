@@ -8,6 +8,11 @@
 //                          ids are the control, so tests running in parallel on the other ids never see it):
 //                          `fxtGONE…` is a video YouTube does not know (left out of the answer, as for a deleted
 //                          video), and `fxtSLOW…` makes the whole answer wait SLOW_MS, so "Getting details" can be seen.
+//   POST /v1beta/interactions   Gemini's labelling call: one invented label object per video in the request's `input`,
+//                          worked out from the id alone (the same id always gets the same labels), from the enums in the
+//                          request's own schema. Needs the x-goog-api-key header. Ids a test can plant, as above:
+//                          `fxtBUSY…` makes the whole call answer 503 "high demand" (retry-after: 1), `fxtDAILY…` makes it
+//                          answer the daily 429, and `fxtSKIP…` is left out of an otherwise normal answer (the model forgot it).
 // And the suite's own steps (never the Worker's) use two more:
 //   GET /next-account      the next unused address of the allowed pool, with a credential signed for it. One per call,
 //                          never the same twice in a run, so parallel tests and retries never share an account. When the
@@ -23,6 +28,11 @@ import { createServer } from "node:http";
 const CLIENT_ID = "e2e-client-id.example.com";
 // Must equal YOUTUBE_API_KEY in worker/wrangler.e2e.vars: a request without it is refused, as YouTube would.
 const YOUTUBE_KEY = "e2e-not-a-secret-youtube-key";
+// Must equal GEMINI_API_KEY in worker/wrangler.e2e.vars. Never logged or echoed.
+const GEMINI_KEY = "e2e-not-a-secret-gemini-key";
+const BUSY_PREFIX = "fxtBUSY";
+const DAILY_PREFIX = "fxtDAILY";
+const SKIP_PREFIX = "fxtSKIP";
 const KEY_ID = "e2e-key";
 const UNKNOWN_PREFIX = "fxtGONE";
 const SLOW_PREFIX = "fxtSLOW";
@@ -78,8 +88,67 @@ function send(response, status, body, headers = {}) {
   response.end(JSON.stringify(body));
 }
 
+function hashOf(id) {
+  let seed = 0;
+  for (const character of id) seed = (seed * 31 + character.charCodeAt(0)) % 100_003;
+  return seed;
+}
+
+/** One label for a video, chosen from the request's own enums by the id alone. */
+function labelFor(id, properties) {
+  const seed = hashOf(id);
+  const pick = (name, offset) => {
+    const options = properties?.[name]?.enum ?? ["unknown"];
+    return options[(seed + offset) % options.length];
+  };
+  const subTopics = Array.from({ length: 1 + (seed % 3) }, (_, index) => `topic-${(seed + index) % 9}`);
+  return { id, genre: pick("genre", 0), format: pick("format", 1), energy: pick("energy", 2), subTopics, summary: `An invented summary for ${id}.` };
+}
+
+const geminiError = (response, status, code, message, headers) => send(response, status, { error: { message, code } }, headers);
+
+/** Gemini's `interactions` call. Error shapes: 503 and 400 as measured on the real API; the 429 is our reading of the docs. */
+async function interactions(request, response) {
+  if (request.headers["x-goog-api-key"] !== GEMINI_KEY) return geminiError(response, 400, "invalid_request", "API key not valid.");
+  let body;
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  try {
+    body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    return geminiError(response, 400, "invalid_request", "The body is not JSON.");
+  }
+  const input = typeof body?.input === "string" ? body.input : "";
+  const start = input.indexOf("[");
+  let videos;
+  try {
+    videos = start === -1 ? null : JSON.parse(input.slice(start));
+  } catch {
+    videos = null;
+  }
+  if (!Array.isArray(videos)) return geminiError(response, 400, "invalid_request", "The input holds no array of videos.");
+  const ids = videos.map((video) => String(video?.id ?? ""));
+  if (ids.some((id) => id.startsWith(BUSY_PREFIX))) {
+    return geminiError(response, 503, "service_unavailable", "The model is currently experiencing high demand. Please try again later.", { "retry-after": "1" });
+  }
+  // Our reading of the documented shape for a daily limit, not something observed live; "daily" in the text is how a client tells it from a per-minute one.
+  if (ids.some((id) => id.startsWith(DAILY_PREFIX))) return geminiError(response, 429, "resource_exhausted", "You exceeded your daily quota for this model.");
+  const properties = body?.response_format?.schema?.items?.properties;
+  const labels = ids.filter((id) => !id.startsWith(SKIP_PREFIX)).map((id) => labelFor(id, properties));
+  return send(response, 200, {
+    status: "completed",
+    model: body?.model,
+    steps: [{ type: "model_output", content: [{ type: "text", text: JSON.stringify(labels) }] }],
+    usage: { total_input_tokens: input.length, total_output_tokens: JSON.stringify(labels).length },
+  });
+}
+
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://localhost");
+  if (request.method === "POST" && url.pathname === "/v1beta/interactions") {
+    interactions(request, response).catch(() => send(response, 500, { error: "stand-in failure" }));
+    return;
+  }
   if (request.method !== "GET") return send(response, 405, { error: "GET only" });
   switch (url.pathname) {
     case "/oauth2/v3/certs":

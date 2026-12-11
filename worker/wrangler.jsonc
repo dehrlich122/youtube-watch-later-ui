@@ -16,6 +16,8 @@
     "GOOGLE_CLIENT_ID": "600382909287-1rq5s4c693m479ir5qdjejjbcsiiga06.apps.googleusercontent.com",
     "ALLOWED_ORIGINS": "https://dehrlich122.github.io,http://localhost:5173",
     "GOOGLE_KEYS_URL": "https://www.googleapis.com/oauth2/v3/certs",
-    "YOUTUBE_API_BASE": "https://www.googleapis.com/youtube/v3"
+    "YOUTUBE_API_BASE": "https://www.googleapis.com/youtube/v3",
+    // Must be a model the free tier serves; the same as the default in src/env.ts. A deprecation is a change here and a redeploy.
+    "GEMINI_MODEL": "gemini-3.5-flash-lite"
   }
 }

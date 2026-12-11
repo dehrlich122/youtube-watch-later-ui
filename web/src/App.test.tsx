@@ -42,7 +42,7 @@ function video(id: string, lengthSeconds: number): Video {
     lengthSeconds,
     uploadedAt: "2024-01-01T00:00:00.000Z",
     firstSeenAt: "2024-01-02T00:00:00.000Z",
-    genre: "Technology",
+    genre: "Tech & Apps",
     subTopics: [],
     format: "Essay",
     energy: "Light",
@@ -69,12 +69,12 @@ describe("App", () => {
   it("narrows the header count to a genre chip, widens with a second, and All clears the row", () => {
     render(<App />);
     const only = (genres: ClassifiedVideo["genre"][]) => filterVideos(SAMPLE, { ...DEFAULT_VIEW_STATE, genres }).length;
-    fireEvent.click(chip("Genre", /^Technology/));
-    expect(chip("Genre", /^Technology/).getAttribute("aria-pressed")).toBe("true");
-    expect(headerCount()).toBe(only(["Technology"]));
+    fireEvent.click(chip("Genre", /^Tech & Apps/));
+    expect(chip("Genre", /^Tech & Apps/).getAttribute("aria-pressed")).toBe("true");
+    expect(headerCount()).toBe(only(["Tech & Apps"]));
     fireEvent.click(chip("Genre", /^History/));
-    expect(headerCount()).toBe(only(["Technology", "History"]));
-    expect(headerCount()).toBeGreaterThan(only(["Technology"]));
+    expect(headerCount()).toBe(only(["Tech & Apps", "History"]));
+    expect(headerCount()).toBeGreaterThan(only(["Tech & Apps"]));
     fireEvent.click(chip("Genre", /^All/));
     expect(headerCount()).toBe(only([]));
     expect(chip("Genre", /^All/).getAttribute("aria-pressed")).toBe("true");
@@ -82,11 +82,11 @@ describe("App", () => {
 
   it("narrows further when a length chip is added to a genre chip", () => {
     render(<App />);
-    fireEvent.click(chip("Genre", /^Technology/));
+    fireEvent.click(chip("Genre", /^Tech & Apps/));
     const genreOnly = headerCount();
     fireEvent.click(chip("Length", /^5–20/));
     expect(headerCount()).toBe(
-      filterVideos(SAMPLE, { ...DEFAULT_VIEW_STATE, genres: ["Technology"], lengths: ["5-20"] }).length,
+      filterVideos(SAMPLE, { ...DEFAULT_VIEW_STATE, genres: ["Tech & Apps"], lengths: ["5-20"] }).length,
     );
     expect(headerCount()).toBeLessThan(genreOnly);
   });
@@ -152,18 +152,18 @@ describe("App", () => {
   it("writes the view to the address bar", () => {
     render(<App />);
     expect(window.location.search).toBe("");
-    fireEvent.click(chip("Genre", /^Technology/));
+    fireEvent.click(chip("Genre", /^Tech & Apps/));
     setSelect("Sort", "longest");
-    expect(window.location.search).toBe("?genre=Technology&sort=longest");
+    expect(window.location.search).toBe("?genre=Tech+%26+Apps&sort=longest");
   });
 
   it("starts in the view the address bar describes", () => {
-    window.history.replaceState(null, "", "/?group=none&sort=shortest&genre=Music");
+    window.history.replaceState(null, "", "/?group=none&sort=shortest&genre=Music+%26+Relaxation");
     render(<App />);
     expect((screen.getByLabelText("Group by") as HTMLSelectElement).value).toBe("none");
     expect((screen.getByLabelText("Sort") as HTMLSelectElement).value).toBe("shortest");
-    expect(chip("Genre", /^Music/).getAttribute("aria-pressed")).toBe("true");
-    expect(headerCount()).toBe(filterVideos(SAMPLE, { ...DEFAULT_VIEW_STATE, genres: ["Music"] }).length);
+    expect(chip("Genre", /^Music & Relaxation/).getAttribute("aria-pressed")).toBe("true");
+    expect(headerCount()).toBe(filterVideos(SAMPLE, { ...DEFAULT_VIEW_STATE, genres: ["Music & Relaxation"] }).length);
   });
 
   it("dims a chip with no videos but still lets it be chosen", () => {
@@ -270,8 +270,8 @@ describe("pre-QA2 fixes (M1-S)", () => {
     });
     render(<App />);
     const all = headerCount();
-    fireEvent.click(chip("Genre", /^Technology/));
-    expect(headerCount()).toBe(filterVideos(SAMPLE, { ...DEFAULT_VIEW_STATE, genres: ["Technology"] }).length);
+    fireEvent.click(chip("Genre", /^Tech & Apps/));
+    expect(headerCount()).toBe(filterVideos(SAMPLE, { ...DEFAULT_VIEW_STATE, genres: ["Tech & Apps"] }).length);
     expect(headerCount()).toBeLessThan(all);
     expect(cards().length).toBe(headerCount());
   });
@@ -336,7 +336,7 @@ describe("pre-QA2 fixes (M1-S)", () => {
     setSelect("Sort", "shortest");
     fireEvent.change(minutesInput(), { target: { value: "30" } });
     fireEvent.click(screen.getByRole("button", { name: "Suggest" }));
-    fireEvent.click(chip("Genre", /^Technology/));
+    fireEvent.click(chip("Genre", /^Tech & Apps/));
     fireEvent.click(screen.getByLabelText("Show watched"));
     fireEvent.click(screen.getByLabelText("Show hidden"));
     fireEvent.change(searchBox(), { target: { value: "zzzzqqqq" } });

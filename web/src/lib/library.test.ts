@@ -1,4 +1,4 @@
-import { FORMATS, GENRES, type Video } from "shared";
+import { FORMATS, GENRES, LABELS_VERSION, type Video } from "shared";
 import { describe, expect, it } from "vitest";
 import { sampleLibrary } from "../data/sample";
 import {
@@ -16,6 +16,7 @@ import {
   presentFields,
   sortVideos,
   totals,
+  withCurrentLabels,
 } from "./library";
 import { T0, T1, deepFreeze, storedVideo } from "./importTestBuilders";
 
@@ -27,7 +28,7 @@ function video(over: Partial<Video> & { id: string }): Video {
     lengthSeconds: 600,
     uploadedAt: "2024-01-01T00:00:00.000Z",
     firstSeenAt: "2024-06-01T00:00:00.000Z",
-    genre: "Technology",
+    genre: "Tech & Apps",
     subTopics: [],
     format: "Explainer",
     energy: "Medium",
@@ -64,9 +65,9 @@ describe("lengthBucket", () => {
 
 describe("filterVideos", () => {
   const a = video({ id: "a", genre: "History", format: "Essay", lengthSeconds: 100, channelId: "c1" });
-  const b = video({ id: "b", genre: "Music", format: "Essay", lengthSeconds: 400, channelId: "c1" });
+  const b = video({ id: "b", genre: "Music & Relaxation", format: "Essay", lengthSeconds: 400, channelId: "c1" });
   const c = video({ id: "c", genre: "History", format: "Vlog", lengthSeconds: 400, channelId: "c2" });
-  const d = video({ id: "d", genre: "Gaming", format: "Review", lengthSeconds: 5000, channelId: "c3" });
+  const d = video({ id: "d", genre: "Kids", format: "Review", lengthSeconds: 5000, channelId: "c3" });
   const list = [a, b, c, d];
 
   it("restricts nothing when every list is empty", () => {
@@ -74,7 +75,7 @@ describe("filterVideos", () => {
   });
 
   it("matches any of the choices within one field", () => {
-    expect(ids(filterVideos(list, { ...NO_FILTERS, genres: ["History", "Gaming"] }))).toEqual(["a", "c", "d"]);
+    expect(ids(filterVideos(list, { ...NO_FILTERS, genres: ["History", "Kids"] }))).toEqual(["a", "c", "d"]);
     expect(ids(filterVideos(list, { ...NO_FILTERS, lengths: ["under-5", "over-60"] }))).toEqual(["a", "d"]);
     expect(ids(filterVideos(list, { ...NO_FILTERS, formats: ["Vlog", "Review"] }))).toEqual(["c", "d"]);
     expect(ids(filterVideos(list, { ...NO_FILTERS, channelIds: ["c2", "c3"] }))).toEqual(["c", "d"]);
@@ -90,7 +91,7 @@ describe("filterVideos", () => {
   it("leaves out hidden videos unless showHidden is set", () => {
     const hidden = video({ id: "h", hidden: true });
     expect(filterVideos([hidden], NO_FILTERS)).toEqual([]);
-    expect(filterVideos([a, hidden], { ...NO_FILTERS, genres: ["Technology"] })).toEqual([]);
+    expect(filterVideos([a, hidden], { ...NO_FILTERS, genres: ["Tech & Apps"] })).toEqual([]);
     expect(ids(filterVideos([a, hidden], { ...NO_FILTERS, showHidden: true }))).toEqual(["a", "h"]);
   });
 
@@ -234,7 +235,7 @@ describe("sortVideos", () => {
 describe("groupVideos", () => {
   const long = video({ id: "l", genre: "History", format: "Essay", lengthSeconds: 4000, channelId: "c1", channelName: "Zed" });
   const mid = video({ id: "m", genre: "History", format: "Vlog", lengthSeconds: 600, channelId: "c1", channelName: "Zed" });
-  const short = video({ id: "s", genre: "Music", format: "Vlog", lengthSeconds: 100, channelId: "c2", channelName: "Amy" });
+  const short = video({ id: "s", genre: "Music & Relaxation", format: "Vlog", lengthSeconds: 100, channelId: "c2", channelName: "Amy" });
   const list = [long, mid, short];
 
   it("returns no sections for an empty input, whatever the grouping", () => {
@@ -250,7 +251,7 @@ describe("groupVideos", () => {
   it("groups by genre with key, label, videos, count and total length", () => {
     expect(groupVideos(list, "genre")).toEqual([
       { key: "History", label: "History", videos: [long, mid], count: 2, totalSeconds: 4600 },
-      { key: "Music", label: "Music", videos: [short], count: 1, totalSeconds: 100 },
+      { key: "Music & Relaxation", label: "Music & Relaxation", videos: [short], count: 1, totalSeconds: 100 },
     ]);
   });
 
@@ -280,12 +281,12 @@ describe("groupVideos", () => {
 
   it("puts the largest genre, format and channel section first, ties by label", () => {
     const tie = [
-      video({ id: "1", genre: "Travel", format: "Vlog", channelId: "k2", channelName: "Beta" }),
-      video({ id: "2", genre: "Music", format: "Essay", channelId: "k1", channelName: "Alpha" }),
-      video({ id: "3", genre: "Gaming", format: "Review", channelId: "k3", channelName: "Alpha" }),
-      video({ id: "4", genre: "Gaming", format: "Review", channelId: "k3", channelName: "Alpha" }),
+      video({ id: "1", genre: "Travel & Places", format: "Vlog", channelId: "k2", channelName: "Beta" }),
+      video({ id: "2", genre: "Music & Relaxation", format: "Essay", channelId: "k1", channelName: "Alpha" }),
+      video({ id: "3", genre: "Kids", format: "Review", channelId: "k3", channelName: "Alpha" }),
+      video({ id: "4", genre: "Kids", format: "Review", channelId: "k3", channelName: "Alpha" }),
     ];
-    expect(groupVideos(tie, "genre").map((g) => g.key)).toEqual(["Gaming", "Music", "Travel"]);
+    expect(groupVideos(tie, "genre").map((g) => g.key)).toEqual(["Kids", "Music & Relaxation", "Travel & Places"]);
     expect(groupVideos(tie, "format").map((g) => g.key)).toEqual(["Review", "Essay", "Vlog"]);
     expect(groupVideos(tie, "channel").map((g) => g.key)).toEqual(["k3", "k1", "k2"]);
   });
@@ -343,7 +344,7 @@ describe("totals", () => {
 describe("chipCounts", () => {
   const a = video({ id: "a", genre: "History", format: "Essay", lengthSeconds: 100, channelId: "c1" });
   const b = video({ id: "b", genre: "History", format: "Vlog", lengthSeconds: 400, channelId: "c1" });
-  const c = video({ id: "c", genre: "Music", format: "Vlog", lengthSeconds: 400, channelId: "c2" });
+  const c = video({ id: "c", genre: "Music & Relaxation", format: "Vlog", lengthSeconds: 400, channelId: "c2" });
   const list = [a, b, c];
 
   it("has every genre, length bucket and format as a key, 0 where nothing matches", () => {
@@ -359,20 +360,20 @@ describe("chipCounts", () => {
   it("counts each chip over the whole list when nothing is filtered", () => {
     const counts = chipCounts(list, NO_FILTERS);
     expect(counts.genres.History).toBe(2);
-    expect(counts.genres.Music).toBe(1);
-    expect(counts.genres.Gaming).toBe(0);
+    expect(counts.genres["Music & Relaxation"]).toBe(1);
+    expect(counts.genres.Kids).toBe(0);
     expect(counts.lengths["under-5"]).toBe(1);
     expect(counts.lengths["5-20"]).toBe(2);
     expect(counts.formats.Vlog).toBe(2);
   });
 
   it("ignores a row's own filter but applies every other one", () => {
-    const filters = { ...NO_FILTERS, genres: ["Music" as const], formats: ["Vlog" as const] };
+    const filters = { ...NO_FILTERS, genres: ["Music & Relaxation" as const], formats: ["Vlog" as const] };
     const counts = chipCounts(list, filters);
     // genre row: format filter applies (Vlog: b, c), genre filter does not
     expect(counts.genres.History).toBe(1);
-    expect(counts.genres.Music).toBe(1);
-    // format row: genre filter applies (Music: c), format filter does not
+    expect(counts.genres["Music & Relaxation"]).toBe(1);
+    // format row: genre filter applies (Music & Relaxation: c), format filter does not
     expect(counts.formats.Vlog).toBe(1);
     expect(counts.formats.Essay).toBe(0);
     // length row: both apply (c)
@@ -390,7 +391,7 @@ describe("chipCounts", () => {
     const counts = chipCounts(list, { ...NO_FILTERS, lengths: ["under-5"] });
     expect(counts.lengths["5-20"]).toBe(2);
     expect(counts.genres.History).toBe(1);
-    expect(counts.genres.Music).toBe(0);
+    expect(counts.genres["Music & Relaxation"]).toBe(0);
     expect(counts.formats.Essay).toBe(1);
   });
 
@@ -510,7 +511,7 @@ describe("videos with missing values", () => {
 
   describe("presentFields", () => {
     it("is true for a field when any video in a mixed list has it", () => {
-      const list = [bare("a"), bare("b", { genre: "Music" }), bare("c", { uploadedAt: T1 }), bare("d", { format: "Essay" })];
+      const list = [bare("a"), bare("b", { genre: "Music & Relaxation" }), bare("c", { uploadedAt: T1 }), bare("d", { format: "Essay" })];
       expect(presentFields(list)).toEqual({ genre: true, format: true, uploadedAt: true, channel: false });
     });
 
@@ -534,7 +535,7 @@ describe("videos with missing values", () => {
 
     it("counts hidden, watched and unavailable videos", () => {
       const list = [
-        bare("a", { genre: "Music", hidden: true }),
+        bare("a", { genre: "Music & Relaxation", hidden: true }),
         bare("b", { format: "Vlog", unavailable: true }),
         bare("c", { uploadedAt: T1, watched: true }),
         bare("d", { channelName: "X", hidden: true, unavailable: true }),
@@ -543,7 +544,7 @@ describe("videos with missing values", () => {
     });
 
     it("does not change its input", () => {
-      const list = deepFreeze([bare("a"), bare("b", { genre: "Music" })]);
+      const list = deepFreeze([bare("a"), bare("b", { genre: "Music & Relaxation" })]);
       expect(() => presentFields(list)).not.toThrow();
     });
   });
@@ -555,7 +556,7 @@ describe("videos with missing values", () => {
 
     it("never matches a genre chip for a video with no genre", () => {
       expect(ids(filterVideos(list, { ...NO_FILTERS, genres: ["History"] }))).toEqual(["all"]);
-      expect(ids(filterVideos([bareOne], { ...NO_FILTERS, genres: ["History", "Music"] }))).toEqual([]);
+      expect(ids(filterVideos([bareOne], { ...NO_FILTERS, genres: ["History", "Music & Relaxation"] }))).toEqual([]);
     });
 
     it("never matches a format chip for a video with no format", () => {
@@ -679,9 +680,9 @@ describe("videos with missing values", () => {
     const nameOnly = bare("nameOnly", { channelName: "Solo", lengthSeconds: 700 });
 
     it("puts videos with no genre in a last section, 'No genre yet', whatever its size", () => {
-      const list = [bare("g1"), bare("g2"), bare("g3", { genre: "Music" })];
+      const list = [bare("g1"), bare("g2"), bare("g3", { genre: "Music & Relaxation" })];
       expect(groupVideos(list, "genre").map((s) => [s.key, s.label, s.count])).toEqual([
-        ["Music", "Music", 1],
+        ["Music & Relaxation", "Music & Relaxation", 1],
         [MISSING_KEY, "No genre yet", 2],
       ]);
     });
@@ -740,23 +741,38 @@ describe("videos with missing values", () => {
     });
 
     it("counts a video with no length, genre or format under no chip in that row", () => {
-      const counts = chipCounts([...list, bare("g", { genre: "Music", format: "Vlog" })], NO_FILTERS);
+      const counts = chipCounts([...list, bare("g", { genre: "Music & Relaxation", format: "Vlog" })], NO_FILTERS);
       expect(counts.lengths).toEqual({ "under-5": 1, "5-20": 1, "20-60": 0, "over-60": 0 });
-      expect(counts.genres.Music).toBe(1);
+      expect(counts.genres["Music & Relaxation"]).toBe(1);
       expect(Object.values(counts.genres).reduce((x, y) => x + y, 0)).toBe(1);
       expect(counts.formats.Vlog).toBe(1);
       expect(Object.values(counts.formats).reduce((x, y) => x + y, 0)).toBe(1);
     });
 
     it("applies the other filters to a video with no length in the genre row", () => {
-      const genred = bare("gl", { genre: "Music" });
-      expect(chipCounts([genred], NO_FILTERS).genres.Music).toBe(1);
-      expect(chipCounts([genred], { ...NO_FILTERS, lengths: ["5-20"] }).genres.Music).toBe(0);
+      const genred = bare("gl", { genre: "Music & Relaxation" });
+      expect(chipCounts([genred], NO_FILTERS).genres["Music & Relaxation"]).toBe(1);
+      expect(chipCounts([genred], { ...NO_FILTERS, lengths: ["5-20"] }).genres["Music & Relaxation"]).toBe(0);
     });
 
     it("never counts unavailable videos", () => {
       const gone = bare("gone", { lengthSeconds: 100, unavailable: true });
       expect(chipCounts([gone], NO_FILTERS).lengths["under-5"]).toBe(0);
+    });
+
+    it("QA-006: counts a genre or format outside the lists under no chip, and adds no key", () => {
+      // "Gaming" and "Streaming" stand for labels from an older list that reached the counts.
+      const stray = bare("stray", { genre: "Gaming" as never, format: "Streaming" as never, lengthSeconds: 100 });
+      const counts = chipCounts([stray, bare("ok", { genre: "History", format: "Essay" })], NO_FILTERS);
+      expect(Object.keys(counts.genres)).toEqual([...GENRES]);
+      expect(Object.keys(counts.formats)).toEqual([...FORMATS]);
+      expect(Object.values(counts.genres).every(Number.isInteger)).toBe(true);
+      expect(Object.values(counts.formats).every(Number.isInteger)).toBe(true);
+      expect(counts.genres.History).toBe(1);
+      expect(counts.formats.Essay).toBe(1);
+      expect(Object.values(counts.genres).reduce((x, y) => x + y, 0)).toBe(1);
+      expect(Object.values(counts.formats).reduce((x, y) => x + y, 0)).toBe(1);
+      expect(counts.lengths["under-5"]).toBe(1);
     });
   });
 
@@ -772,5 +788,63 @@ describe("videos with missing values", () => {
     it("returns null when no video has a length", () => {
       expect(pickForMinutes([bare("a"), bare("b")], 60, 0)).toBeNull();
     });
+  });
+});
+
+describe("withCurrentLabels", () => {
+  // Labelled under the list before QA-006: a `classification`, and no `labelsVersion` (which reads as version 1).
+  const labelled = (id: string, over: Partial<Video> = {}) =>
+    video({ id, classification: "done", genre: "Gaming" as never, subTopics: ["x"], format: "Vlog", energy: "Light", summary: "Old words.", ...over });
+
+  it("takes the five labels off a video labelled under an older list, whether it is done or failed", () => {
+    for (const classification of ["done", "failed"] as const) {
+      const [result] = withCurrentLabels([labelled("a", { classification, labelsVersion: LABELS_VERSION - 1 })]);
+      expect(result.genre).toBeUndefined();
+      expect(result.subTopics).toBeUndefined();
+      expect(result.format).toBeUndefined();
+      expect(result.energy).toBeUndefined();
+      expect(result.summary).toBeUndefined();
+      for (const field of ["genre", "subTopics", "format", "energy", "summary"]) expect(field in result).toBe(false);
+      expect(result.classification).toBe(classification);
+      expect(result.title).toBe("Title a");
+    }
+  });
+
+  it("does not change its input", () => {
+    const input = deepFreeze([labelled("a")]);
+    const result = withCurrentLabels(input);
+    expect(result).not.toBe(input);
+    expect(input[0].genre).toBe("Gaming");
+  });
+
+  it("returns the same objects for current-version, unlabelled and sample videos", () => {
+    const current = labelled("c", { genre: "History", labelsVersion: LABELS_VERSION });
+    const waiting = video({ id: "w" });
+    const list = [current, waiting, ...all];
+    const result = withCurrentLabels(list);
+    expect(result).toBe(list);
+    expect(result[0]).toBe(current);
+  });
+
+  it("copies only the old videos in a mixed list", () => {
+    const current = labelled("c", { genre: "History", labelsVersion: LABELS_VERSION });
+    const old = labelled("o");
+    const result = withCurrentLabels([current, old]);
+    expect(result[0]).toBe(current);
+    expect(result[1]).not.toBe(old);
+    expect(result[1].genre).toBeUndefined();
+  });
+
+  it("returns the same array for an empty list", () => {
+    const empty: Video[] = [];
+    expect(withCurrentLabels(empty)).toBe(empty);
+  });
+
+  it("makes an old-labelled video group under 'No genre yet' and count in no chip", () => {
+    const result = withCurrentLabels([labelled("o")]);
+    expect(groupVideos(result, "genre").map((g) => [g.key, g.label])).toEqual([[MISSING_KEY, "No genre yet"]]);
+    expect(Object.values(chipCounts(result, NO_FILTERS).genres).every((n) => n === 0)).toBe(true);
+    expect(Object.values(chipCounts(result, NO_FILTERS).formats).every((n) => n === 0)).toBe(true);
+    expect(presentFields(result)).toMatchObject({ genre: false, format: false });
   });
 });

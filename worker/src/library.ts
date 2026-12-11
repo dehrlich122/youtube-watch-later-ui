@@ -50,12 +50,13 @@ export async function handleImport(ctx: AccountContext): Promise<Response> {
   await store.saveLog(appendImportLogEntry(log, payload, result, via));
   await store.saveList(saved);
 
-  const { library, awaitingEnrichment } = libraryResponseOf(saved);
+  const { library, awaitingEnrichment, awaitingClassification } = libraryResponseOf(saved);
   const body: ImportResponse = {
     library: library as NonNullable<typeof library>,
     summary: result.summary,
     first: result.first,
     awaitingEnrichment,
+    awaitingClassification,
   };
   return jsonResponse(body);
 }

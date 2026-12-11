@@ -1,8 +1,9 @@
 // Steps the M3 specs share (sync, marks, details from YouTube, the account and the old data), on top of helpers.ts:
 // an import with its details waited for, a mark that waits until the Worker answered, what the stand-in said about a
-// video, and reading a downloaded file.
+// video, labelling (M4: its line, how often the app asked the Worker, and which group a card sits in), and reading a
+// downloaded file.
 import { readFile } from "node:fs/promises";
-import { type Download, expect, type Locator, type Page } from "@playwright/test";
+import { type BrowserContext, type Download, expect, type Locator, type Page } from "@playwright/test";
 import { cardFor, type FixtureVideo, importFromWatchLater, seeList } from "./helpers";
 import { STANDIN_PORT } from "./playwright.config";
 
@@ -24,8 +25,23 @@ export async function standInDetails(ids: string[]): Promise<Map<string, StandIn
   return new Map(body.items.map((item) => [item.id, item]));
 }
 
+/** A video of the browser's copy of the list, as far as the specs read it. */
+export interface CopiedVideo {
+  id: string;
+  enrichment?: string;
+  uploadedAt?: string;
+  viewCount?: number;
+  /** "done" or "failed"; absent while the video waits for labels. */
+  classification?: string;
+  genre?: string;
+  format?: string;
+  summary?: string;
+  /** The `LABELS_VERSION` the video was labelled under; absent on a list labelled before versions existed. */
+  labelsVersion?: number;
+}
+
 /** The videos in the browser's copy of the list (`wlo.copy`, kept after every change), or none when there is no copy. */
-export async function copiedVideos(app: Page): Promise<{ id: string; enrichment?: string; uploadedAt?: string; viewCount?: number }[]> {
+export async function copiedVideos(app: Page): Promise<CopiedVideo[]> {
   return app.evaluate(() => {
     const copy = JSON.parse(window.localStorage.getItem("wlo.copy") ?? "null");
     return copy?.library?.videos ?? [];
@@ -78,6 +94,74 @@ export async function markSaved(app: Page, video: FixtureVideo, name: Button): P
 /** The line above the grid that says what was marked, with "Undo". */
 export function markLine(app: Page, words: string): Locator {
   return app.locator(".sync-line").filter({ hasText: words });
+}
+
+/** The labelling line (`data-line="labelling"`): "Labelling: n of total" while it runs, why it stopped, else empty. */
+export function labellingLine(app: Page): Locator {
+  return app.locator('[data-line="labelling"]');
+}
+
+/**
+ * Starts recording every wording the labelling line shows in pages opened in `context` from now on (the app tab the
+ * bookmarklet opens is one), so a short run can still be seen to have counted. Read with `labellingWordsSeen`.
+ */
+export async function recordLabellingLine(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    const seen: string[] = [];
+    (window as unknown as { __labellingSeen: string[] }).__labellingSeen = seen;
+    new MutationObserver(() => {
+      const text = document.querySelector('[data-line="labelling"]')?.textContent?.trim() ?? "";
+      if (text !== "" && seen.at(-1) !== text) seen.push(text);
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+}
+
+/** What `recordLabellingLine` saw in this page, in order, without repeats of the same words in a row. */
+export function labellingWordsSeen(app: Page): Promise<string[]> {
+  return app.evaluate(() => (window as unknown as { __labellingSeen?: string[] }).__labellingSeen ?? []);
+}
+
+/** Counts the `POST /classify` requests made by any page of `context` from now on. */
+export function watchClassify(context: BrowserContext): { count(): number } {
+  let count = 0;
+  context.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/classify") count++;
+  });
+  return { count: () => count };
+}
+
+/** Waits until every video YouTube found has a label verdict ("done" or "failed") in the page's copy, and the labelling line is empty. */
+export async function waitForLabelled(app: Page): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const videos = (await copiedVideos(app)).filter((video) => video.enrichment === "found");
+        return videos.length > 0 && videos.every((video) => video.classification !== undefined);
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  await expect(labellingLine(app)).toHaveText("");
+}
+
+/** A group (section) of the list page: its heading, the count its heading states, and the ids of its cards. */
+export interface PageGroup {
+  label: string;
+  count: number;
+  ids: string[];
+}
+
+/** The titled groups of the list page, in the order shown (none when the list is grouped by "None"). */
+export function groupsOnPage(app: Page): Promise<PageGroup[]> {
+  return app.locator(".sections > section").evaluateAll((sections) =>
+    sections
+      .filter((section) => section.querySelector(".section__name") !== null)
+      .map((section) => ({
+        label: section.querySelector(".section__name")?.textContent ?? "",
+        count: Number.parseInt(section.querySelector(".section__totals")?.textContent ?? "", 10),
+        ids: [...section.querySelectorAll("a.card__link")].map((link) => new URL((link as HTMLAnchorElement).href).searchParams.get("v") ?? ""),
+      })),
+  );
 }
 
 /** A downloaded JSON file, read. */

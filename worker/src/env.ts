@@ -10,11 +10,24 @@
 //
 // Every value is a string (Cloudflare passes vars and secrets as strings); lists are comma-separated.
 
+/** The model the labelling client asks for when `GEMINI_MODEL` is not set. */
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+
+/** Where the labelling client sends its calls when `GEMINI_API_BASE` is not set. */
+export const DEFAULT_GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta";
+
 export interface Env {
   /** SECRET. The YouTube Data API v3 key (restricted to that API). Used only by the YouTube client (`youtube.ts`). */
   YOUTUBE_API_KEY: string;
-  /** SECRET, M4. The Gemini key; unused in M3 and absent until the owner sets it. */
+  /** SECRET, M4. The Gemini key; absent until the owner sets it. Used only by the labelling client. */
   GEMINI_API_KEY?: string;
+  /** PUBLIC, optional. The Gemini model the labelling client asks for; `DEFAULT_GEMINI_MODEL` when absent. */
+  GEMINI_MODEL?: string;
+  /**
+   * PUBLIC, optional. The Gemini API base address, without a trailing slash; `DEFAULT_GEMINI_API_BASE` when absent. A
+   * stand-in in the end-to-end suite.
+   */
+  GEMINI_API_BASE?: string;
   /**
    * SECRET (not a credential, but personal addresses that must not reach the public repo). The Google accounts that
    * may sign in, comma-separated, e.g. "first@example.com, second@example.com"; compared case-insensitively.

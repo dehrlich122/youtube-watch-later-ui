@@ -1,7 +1,7 @@
 // The app's four calls to the Worker that carry the list (M3), and the enrichment loop that runs `POST /enrich` until
 // nothing waits. Typed and thin: every request goes through `callApi`, which never throws, and the session token goes
 // only into its header. No React here; `useSyncedLibrary` keeps what these say in state.
-import type { ApiError, EnrichResponse, ExportPayload, ImportLog, ImportRequest, ImportResponse, ImportVia, Library, LibraryResponse, Video, VideoPatch, VideoPatchResponse } from "shared";
+import type { ApiError, ClassifyResponse, EnrichResponse, ExportPayload, ImportLog, ImportRequest, ImportResponse, ImportVia, Library, LibraryResponse, Video, VideoPatch, VideoPatchResponse } from "shared";
 import { type ApiResult, callApi } from "./apiClient";
 
 /** What every call needs: the Worker's address, the session token and the `fetch` to use (a fake in tests). */
@@ -25,6 +25,11 @@ export function sendImport(ctx: ApiContext, payload: ExportPayload, via: ImportV
 /** `POST /enrich`: one pass. */
 export function runEnrichPass(ctx: ApiContext): Promise<ApiResult<EnrichResponse>> {
   return callApi<EnrichResponse>({ ...ctx, route: "enrich" });
+}
+
+/** `POST /classify`: one labelling pass (M4). */
+export function runClassifyPass(ctx: ApiContext): Promise<ApiResult<ClassifyResponse>> {
+  return callApi<ClassifyResponse>({ ...ctx, route: "classify" });
 }
 
 /** `GET /log`: the account's import log. */

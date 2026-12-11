@@ -1,8 +1,13 @@
 // Steps the specs share: the fixture served under YouTube's address, a browser context that cannot reach the
 // internet (and says so if anything tried), signing in through the page against the local Worker, running the built
 // bookmarklet, and reading the app's pages.
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { type BrowserContext, test as base, expect, type Locator, type Page } from "@playwright/test";
 import { type Account, GOOGLE_SCRIPT_URL, googleStubScript, nextAccount, SIGN_IN_BUTTON } from "./googleStub";
 import { FIXTURE_PORT, SHIPPED_PORT, SITE_PORT, WORKER_PORT } from "./playwright.config";
@@ -288,4 +293,46 @@ export async function expectList(app: Page, videos: FixtureVideo[]): Promise<voi
 /** The sample list the app opens on when nothing is stored. */
 export async function expectSample(app: Page): Promise<void> {
   await expect(app.getByText("Sample data", { exact: true })).toBeVisible();
+}
+
+const run = promisify(execFile);
+const WORKER_DIRECTORY = fileURLToPath(new URL("../worker/", import.meta.url));
+// The package's exports map does not list its bin, so find the package and go to the file (as worker-server.mjs does).
+const WRANGLER = join(dirname(createRequire(import.meta.url).resolve("wrangler/package.json")), "bin", "wrangler.js");
+
+/**
+ * `wrangler kv key <args>` on the e2e Worker's simulated KV (the same config and state folder worker-server.mjs starts it
+ * with). Each call starts its own copy of the simulator on the same files, and two at once can make one answer "500", so
+ * a failed call is tried again (up to three times) before its error, with the stored value left out, is thrown.
+ */
+async function kvKey(...args: string[]): Promise<string> {
+  const command = [WRANGLER, "kv", "key", ...args, "--local", "--binding", "STORE", "-c", "wrangler.e2e.jsonc", "--persist-to", ".wrangler/e2e-state"];
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const { stdout } = await run(process.execPath, command, {
+        cwd: WORKER_DIRECTORY,
+        env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+        maxBuffer: 64 * 1024 * 1024,
+      });
+      return stdout;
+    } catch (error) {
+      if (attempt === 3) throw new Error(`wrangler kv key ${args[0]} failed ${attempt} times: ${String((error as { stderr?: string }).stderr ?? error).slice(0, 300)}`);
+      await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+    }
+  }
+}
+
+/**
+ * Rewrites the account's stored list (`<account>:list`, the `GET /library` body, layout in worker/src/store.ts) while the
+ * Worker runs: `change` gets the list's videos and may edit them in place. Everything else is kept as stored, and the
+ * KV metadata is written as the Worker wrote it (a list with no marks has `marksRev` 0, which is what the Worker compares
+ * with the marks' `rev`). This is how a test puts an account into a state only an older version of the app could have
+ * left behind.
+ */
+export async function rewriteStoredList(account: Account, change: (videos: Record<string, unknown>[]) => void): Promise<void> {
+  const email = account.email.trim().toLowerCase();
+  const key = `a:${createHash("sha256").update(email).digest("hex")}:list`;
+  const stored = JSON.parse(await kvKey("get", key, "--text")) as { library: { videos: Record<string, unknown>[] } };
+  change(stored.library.videos);
+  await kvKey("put", key, JSON.stringify(stored), "--metadata", JSON.stringify({ marksRev: 0, shape: 2 }));
 }

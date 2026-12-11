@@ -16,47 +16,47 @@ type Row = [
 type Channel = [name: string, genre: Genre, videos: Row[]];
 
 const CHANNELS: Channel[] = [
-  ["Quanta Drift", "Science & Nature", [
-    ["Why the Sky Isn't Purple", "14:22", "2019-06-11", "Explainer", "Medium", ["optics", "atmosphere"], 3_400_000, "How sunlight scattering and our eyes together settle on blue."],
-    ["The Strangest Star We Know", "21:05", "2023-02-17", "Explainer", "Medium", ["astronomy", "stars"], 2_100_000, "Why one dimming star kept astronomers arguing for a decade."],
-    ["Every Particle in Ten Minutes", "10:48", "2021-09-03", "Explainer", "Medium", ["particle physics"], 5_600_000, "The Standard Model, one particle at a time."],
-    ["How Long Is a Day, Really?", "0:52", "2025-04-02", "Explainer", "Light", ["time", "shorts"], 890_000, "A one-minute answer about leap seconds."],
-    ["Black Holes, Explained Slowly", "1:02:41", "2024-08-20", "Lecture & Talk", "Deep", ["astronomy", "relativity"], 1_300_000, "An hour-long, patient walk through event horizons."],
-    ["The Maths of Starling Murmurations", "17:36", "2016-11-08", "Explainer", "Medium", ["biology", "emergence"], 4_200_000, "How thousands of birds move as one with three simple rules."],
-    ["What Is Temperature?", "12:09", "2014-03-25", "Explainer", "Medium", ["thermodynamics"], 2_900_000, "From jiggling atoms to the reason absolute zero exists."],
+  ["Quanta Drift", "Math & Data", [
+    ["Why 0.999... Really Equals 1", "14:22", "2019-06-11", "Explainer", "Medium", ["number systems", "proofs"], 3_400_000, "Three different proofs that a repeating nine is exactly one."],
+    ["The Strangest Number We Know", "21:05", "2023-02-17", "Explainer", "Medium", ["prime numbers", "number theory"], 2_100_000, "Why one unproven conjecture about primes kept mathematicians arguing for a decade."],
+    ["Every Probability Rule in Ten Minutes", "10:48", "2021-09-03", "Explainer", "Medium", ["probability"], 5_600_000, "Independence, conditioning and Bayes, one rule at a time."],
+    ["How Long Is a Standard Deviation?", "0:52", "2025-04-02", "Explainer", "Medium", ["statistics", "shorts"], 890_000, "A one-minute answer about spread and the bell curve."],
+    ["Linear Algebra, Explained Slowly", "1:02:41", "2024-08-20", "Lecture & Talk", "Deep", ["linear algebra", "matrices"], 1_300_000, "An hour-long, patient walk through vectors, matrices and eigenvalues."],
+    ["The Maths of Starling Murmurations", "17:36", "2016-11-08", "Explainer", "Medium", ["modelling", "emergence"], 4_200_000, "How a data model with three simple rules reproduces a flock."],
+    ["What Is a Correlation?", "12:09", "2014-03-25", "Explainer", "Medium", ["statistics", "data"], 2_900_000, "From scatter plots to why correlation is not causation."],
   ]],
-  ["Field Notes with Ana Ruiz", "Science & Nature", [
+  ["Field Notes with Ana Ruiz", "Other", [
     ["A Year in a Tidal Pool", "38:14", "2022-05-30", "Documentary", "Light", ["marine life", "seasons"], 640_000, "One rock pool filmed through four seasons."],
     ["Tracking Lynx in the Pyrenees", "26:50", "2020-01-14", "Documentary", "Medium", ["wildlife", "conservation"], 410_000, "Camera traps and snow tracks in search of a rare cat."],
     ["Birdsong at Dawn, Unnarrated", "1:31:07", "2025-03-21", "Documentary", "Light", ["birds", "ambient"], 220_000, "Ninety minutes of a spring dawn chorus with no talking."],
   ]],
-  ["Deep Sea Log", "Science & Nature", [
+  ["Deep Sea Log", "Other", [
     ["Living at 4,000 Metres", "47:33", "2018-07-19", "Documentary", "Medium", ["deep sea", "biology"], 1_800_000, "Creatures that thrive in crushing pressure and total darkness."],
     ["The Whale Fall Ecosystem", "19:21", "2015-10-02", "Documentary", "Medium", ["oceans", "ecology"], 960_000, "What happens on the seabed for fifty years after a whale dies."],
   ]],
-  ["The Fungus Files", "Science & Nature", [
-    ["Mycelium Is Not What You Think", "23:40", "2024-10-09", "Essay", "Medium", ["fungi", "ecology"], 310_000, "Why the 'wood wide web' story is more complicated than it sounds."],
+  ["The Slow Thought", "Philosophy", [
+    ["Is a Meaningful Life Enough?", "23:40", "2024-10-09", "Essay", "Medium", ["ethics", "meaning"], 310_000, "A patient look at what philosophers have said about meaning and happiness."],
   ]],
-  ["Orbital Mechanics Club", "Science & Nature", [
-    ["Launch Windows, Worked Through", "1:48:12", "2012-09-15", "Lecture & Talk", "Deep", ["spaceflight", "physics"], 150_000, "A full lecture on transfer orbits with chalkboard maths."],
+  ["Chalkboard Hour", "Math & Data", [
+    ["Fourier Transforms, Worked Through", "1:48:12", "2012-09-15", "Lecture & Talk", "Deep", ["signals", "calculus"], 150_000, "A full lecture on Fourier series with chalkboard maths."],
   ]],
-  ["Byte Workshop", "Technology", [
+  ["Byte Workshop", "Tech & Apps", [
     ["Build a Home Server From Old Parts", "32:18", "2023-06-07", "Tutorial", "Medium", ["self-hosting", "hardware"], 780_000, "Turning a retired laptop into a quiet file and media server."],
     ["Git Rebase Without Fear", "18:44", "2021-02-23", "Tutorial", "Deep", ["git", "programming"], 1_100_000, "Interactive rebase, step by step, with a safety net."],
     ["Passwords Are Broken: Passkeys Explained", "11:30", "2024-02-12", "Explainer", "Medium", ["security", "passkeys"], 920_000, "How passkeys replace passwords and what can still go wrong."],
     ["One Terminal Trick a Day: Week 1", "0:45", "2026-01-08", "Tutorial", "Light", ["shell", "shorts"], 120_000, "A 45-second shell shortcut."],
     ["Why Your Wi-Fi Is Slow", "15:02", "2019-12-03", "Explainer", "Light", ["networking"], 2_300_000, "Channels, interference and where to put the router."],
   ]],
-  ["Circuit Garden", "Technology", [
+  ["Circuit Garden", "Tech & Apps", [
     ["Soldering for Absolute Beginners", "24:10", "2017-04-18", "Tutorial", "Medium", ["electronics", "soldering"], 1_500_000, "Irons, flux and the five joints everyone gets wrong."],
     ["A Weather Station on a Microcontroller", "41:27", "2022-10-25", "Tutorial", "Deep", ["microcontrollers", "sensors"], 260_000, "Wiring, code and a solar panel for a garden weather station."],
     ["Teardown: A 1985 Pocket Calculator", "16:55", "2013-08-12", "Review", "Light", ["teardown", "retro computing"], 430_000, "What is inside, and why it still works after forty years."],
   ]],
-  ["Kernel Panic Podcast", "Technology", [
+  ["Kernel Panic Podcast", "Tech & Apps", [
     ["Episode 112: The Open Source Funding Problem", "1:24:33", "2024-05-16", "Podcast & Interview", "Medium", ["open source", "funding"], 85_000, "Two maintainers on burnout, sponsorship and who pays for infrastructure."],
     ["Episode 140: How Compilers Got Fast Again", "2:02:10", "2025-09-04", "Podcast & Interview", "Deep", ["compilers", "performance"], 61_000, "A long conversation about rewriting a compiler in a faster language."],
   ]],
-  ["Pixel Bench", "Technology", [
+  ["Pixel Bench", "Tech & Apps", [
     ["The Best Budget Phone of 2026?", "13:48", "2026-03-19", "Review", "Light", ["phones", "buying guide"], 1_700_000, "Five cheap phones compared on camera, battery and screen."],
   ]],
   ["Ages of Iron", "History", [
@@ -90,20 +90,20 @@ const CHANNELS: Channel[] = [
   ["Bake Theory", "Food & Cooking", [
     ["Why Cookies Spread: An Experiment", "18:22", "2018-11-21", "Explainer", "Medium", ["baking", "food science"], 1_600_000, "Twelve batches, one variable at a time."],
   ]],
-  ["Lofi Lantern", "Music", [
+  ["Lofi Lantern", "Music & Relaxation", [
     ["Rainy Night Lofi Mix", "3:02:11", "2021-10-31", "Music", "Light", ["lofi", "study music"], 9_800_000, "Three hours of quiet beats for reading or work."],
     ["Autumn Piano Lofi", "1:05:30", "2024-09-22", "Music", "Light", ["lofi", "piano"], 3_300_000, "An hour of soft piano loops."],
   ]],
-  ["Analog Hearts", "Music", [
+  ["Analog Hearts", "Music & Relaxation", [
     ["Analog Hearts - Paper Moon (Official Video)", "4:12", "2017-08-18", "Music", "Light", ["indie pop"], 12_000_000, "The band's breakout single."],
     ["Analog Hearts - Live at the Old Mill", "1:18:44", "2025-05-09", "Music", "Light", ["indie pop", "live concert"], 760_000, "A full concert from their spring tour."],
   ]],
-  ["The Theory Shed", "Music", [
+  ["The Theory Shed", "Music & Relaxation", [
     ["Why This Chord Sounds Sad", "11:16", "2019-03-12", "Explainer", "Medium", ["music theory", "harmony"], 2_100_000, "The minor fourth, and the songs that lean on it."],
     ["Odd Time Signatures, Felt Not Counted", "16:40", "2022-07-07", "Explainer", "Deep", ["music theory", "rhythm"], 540_000, "Playing in 7 and 5 by feel, with examples."],
     ["Analysing a Bach Fugue Bar by Bar", "52:09", "2014-01-20", "Lecture & Talk", "Deep", ["classical", "counterpoint"], 380_000, "Subject, answer and stretto in one fugue, bar by bar."],
   ]],
-  ["Live at Room 9", "Music", [
+  ["Live at Room 9", "Music & Relaxation", [
     ["Session: Mara Quinn, Three Songs", "13:05", "2023-12-01", "Music", "Light", ["folk", "live session"], 95_000, "A singer-songwriter's acoustic set in a small studio."],
   ]],
   ["Frame by Frame", "Film & TV", [
@@ -119,17 +119,17 @@ const CHANNELS: Channel[] = [
   ["Slow Cinema Club", "Film & TV", [
     ["Review: A Quiet Film About a Lighthouse", "9:30", "2024-03-08", "Review", "Light", ["film review"], 41_000, "A short, spoiler-free review of an arthouse release."],
   ]],
-  ["Respawn Point", "Gaming", [
-    ["Every Dungeon in the Series, Ranked", "1:44:18", "2022-12-09", "Review", "Light", ["adventure games", "rankings"], 1_300_000, "All the dungeons, worst to best, with reasons."],
-    ["Why Indie Games Look Like This Now", "19:42", "2024-07-24", "Essay", "Medium", ["indie games", "art style"], 880_000, "Pixel art, low-poly and the economics behind the look."],
-    ["The Rise and Fall of the Arcade", "42:51", "2017-10-29", "Documentary", "Medium", ["arcades", "history"], 2_400_000, "From the first coin-op cabinets to the last arcades standing."],
-    ["First Look: A Cosy Farming Game", "24:06", "2026-10-15", "Review", "Light", ["cosy games", "first look"], 210_000, "The first two hours of a new farming game, played and discussed."],
+  ["Puddle & Pip", "Kids", [
+    ["Pip Learns to Count to Twenty", "1:44:18", "2022-12-09", "Other", "Light", ["counting", "preschool"], 1_300_000, "A long, gentle compilation of counting songs for little ones."],
+    ["Why Is the Sky Blue? (For Kids)", "19:42", "2024-07-24", "Explainer", "Light", ["science for kids", "colours"], 880_000, "A friendly puppet explains rainbows and blue skies."],
+    ["The Rise and Fall of the Sandcastle", "42:51", "2017-10-29", "Other", "Light", ["stories", "seaside"], 2_400_000, "Three bedtime stories about a very tall sandcastle."],
+    ["Make Your Own Cardboard Robot", "24:06", "2026-10-15", "Tutorial", "Light", ["crafts for kids", "recycling"], 210_000, "A grown-up and a child build a robot from a delivery box."],
   ]],
-  ["Speedrun Archive", "Gaming", [
-    ["World Record Explained: 14 Minutes of Glitches", "28:33", "2019-05-06", "Explainer", "Medium", ["speedrunning"], 3_700_000, "Every trick in a famous run, slowed down."],
-    ["Charity Marathon Highlights 2025", "3:48:02", "2025-01-12", "Other", "Light", ["speedrunning", "charity marathon"], 690_000, "The best runs from a week-long charity stream."],
+  ["Deutsch mit Lena", "German Learning", [
+    ["German Cases in Fourteen Minutes", "28:33", "2019-05-06", "Explainer", "Medium", ["grammar", "cases"], 3_700_000, "Nominative, accusative and dative, with a rule for each."],
+    ["A Week of German Listening Practice", "3:48:02", "2025-01-12", "Other", "Light", ["listening", "beginners"], 690_000, "Slow, clear conversations to follow along with for a week."],
   ]],
-  ["Cozy Quest", "Gaming", [
+  ["Cozy Quest", "Music & Relaxation", [
     ["Relaxing Island Builder, No Commentary", "2:14:39", "2023-08-02", "Vlog", "Light", ["cosy games", "no commentary"], 300_000, "Two hours of quiet building."],
   ]],
   ["Late Bus Comedy", "Comedy", [
@@ -144,40 +144,40 @@ const CHANNELS: Channel[] = [
   ["Dry Humour Daily", "Comedy", [
     ["Rating Things That Don't Need Rating", "0:38", "2026-05-04", "Other", "Light", ["shorts"], 1_100_000, "Today: a perfectly ordinary spoon."],
   ]],
-  ["Civic Desk", "Politics & Society", [
+  ["Civic Desk", "News & Society", [
     ["How a Bill Actually Becomes Law", "17:20", "2019-01-29", "Explainer", "Medium", ["government", "legislation"], 1_000_000, "Committees, amendments and the parts textbooks skip."],
     ["Housing Costs, Explained With One Chart", "12:44", "2023-03-02", "Explainer", "Medium", ["housing", "economics"], 740_000, "Why rents rose faster than wages, decade by decade."],
     ["What Local Councils Actually Do", "25:51", "2025-10-21", "Explainer", "Medium", ["local government"], 160_000, "Bins, buses, planning and budgets."],
   ]],
-  ["Policy in Plain English", "Politics & Society", [
+  ["Policy in Plain English", "News & Society", [
     ["The Debate Over a Four-Day Week", "35:09", "2024-04-18", "Essay", "Deep", ["work", "policy"], 410_000, "The trials, the results and the objections."],
     ["Voting Systems Compared", "29:14", "2016-10-24", "Explainer", "Medium", ["elections", "voting systems"], 1_700_000, "First past the post, ranked choice and proportional representation side by side."],
   ]],
-  ["Urban Futures", "Politics & Society", [
+  ["Urban Futures", "Cities & Urban Planning", [
     ["Cities Without Cars: Three Case Studies", "51:36", "2022-06-15", "Documentary", "Medium", ["urbanism", "transport"], 620_000, "Three city centres that closed their streets to traffic."],
   ]],
-  ["Money Without Jargon", "Business & Finance", [
+  ["Money Without Jargon", "Money & Finance", [
     ["Index Funds in Eight Minutes", "8:02", "2020-02-11", "Explainer", "Light", ["investing", "index funds"], 2_300_000, "What they are and why fees matter so much."],
     ["How Inflation Eats Savings", "14:27", "2022-09-06", "Explainer", "Medium", ["inflation", "savings"], 1_200_000, "A worked example over twenty years."],
     ["Reading a Payslip, Line by Line", "10:15", "2025-08-26", "Tutorial", "Light", ["personal finance", "tax"], 300_000, "Tax codes, deductions and what to check."],
   ]],
-  ["Founders at Dawn", "Business & Finance", [
+  ["Founders at Dawn", "Money & Finance", [
     ["From Market Stall to 40 Shops", "1:15:48", "2023-11-07", "Podcast & Interview", "Medium", ["entrepreneurship", "retail"], 88_000, "A bakery founder on growing slowly."],
   ]],
-  ["Supply Chain Stories", "Business & Finance", [
+  ["Supply Chain Stories", "Money & Finance", [
     ["The Journey of a Shipping Container", "31:24", "2018-09-13", "Documentary", "Medium", ["logistics", "trade"], 3_900_000, "One box, followed from factory to shop shelf."],
   ]],
-  ["Ink and Bone", "Arts & Design", [
+  ["Ink and Bone", "Painting & Drawing", [
     ["Drawing Hands Is Easier Than You Think", "20:55", "2021-01-18", "Tutorial", "Medium", ["drawing", "anatomy"], 1_400_000, "Simple shapes first, details last."],
     ["Inking a Comic Page in Real Time", "2:46:30", "2024-02-27", "Tutorial", "Light", ["comics", "inking"], 140_000, "A full page inked from pencils, with commentary."],
   ]],
-  ["Type Talk", "Arts & Design", [
+  ["Type Talk", "Art, Books & Culture", [
     ["Why Every Brand Uses the Same Font Now", "13:39", "2022-11-03", "Essay", "Medium", ["typography", "branding"], 2_000_000, "The rise of the geometric sans and what it says about us."],
   ]],
-  ["Studio Visit", "Arts & Design", [
+  ["Studio Visit", "Art, Books & Culture", [
     ["A Glassblower's Studio", "18:28", "2019-08-22", "Documentary", "Light", ["glass", "craft"], 560_000, "A day in a small glassblowing workshop."],
   ]],
-  ["Clay Corner", "Arts & Design", [
+  ["Clay Corner", "Art, Books & Culture", [
     ["Throwing a Tall Vase", "0:55", "2026-04-14", "Tutorial", "Light", ["pottery", "shorts"], 900_000, "One pull on the wheel, sped up."],
   ]],
   ["Ten Minute Mobility", "Health & Fitness", [
@@ -191,70 +191,70 @@ const CHANNELS: Channel[] = [
   ["Sleep Science Today", "Health & Fitness", [
     ["What Caffeine Does to Your Sleep", "16:18", "2020-10-07", "Explainer", "Medium", ["sleep", "caffeine"], 1_800_000, "Half-lives, adenosine and the afternoon coffee."],
   ]],
-  ["Fix It Fast", "How-to", [
-    ["Fix a Dripping Tap in Five Minutes", "5:03", "2017-06-26", "Tutorial", "Light", ["plumbing", "repairs"], 3_500_000, "Washers, cartridges and how to tell which one you have."],
-    ["Unblock a Sink Without Chemicals", "4:30", "2022-02-08", "Tutorial", "Light", ["plumbing"], 1_300_000, "A plunger, a bucket and the U-bend."],
+  ["Home Fix Diaries", "Daily Life & Vlogs", [
+    ["A Saturday of Small Repairs", "5:03", "2017-06-26", "Vlog", "Light", ["home life", "repairs"], 3_500_000, "One tap, one squeaky door and a very ordinary Saturday."],
+    ["Slow Sunday at Home With Tea and Chores", "4:30", "2022-02-08", "Vlog", "Light", ["home life", "weekend"], 1_300_000, "Laundry, a blocked sink and an afternoon of quiet."],
   ]],
-  ["Spreadsheet Sensei", "How-to", [
+  ["Spreadsheet Sensei", "Productivity & Planning", [
     ["Pivot Tables in Ten Minutes", "10:58", "2019-09-17", "Tutorial", "Medium", ["spreadsheets", "data"], 2_900_000, "From raw rows to a summary table."],
     ["Build a Budget Spreadsheet From Scratch", "34:40", "2024-12-30", "Tutorial", "Medium", ["spreadsheets", "budgeting"], 480_000, "Categories, formulas and a chart that updates itself."],
   ]],
-  ["Knot Know-How", "How-to", [
+  ["Knot Know-How", "Daily Life & Vlogs", [
     ["Six Knots for Everyday Life", "7:22", "2014-05-19", "Tutorial", "Light", ["knots", "outdoors"], 6_100_000, "Bowline, clove hitch and four more, tied slowly."],
   ]],
-  ["Sawdust Sundays", "DIY & Crafts", [
+  ["Sawdust Sundays", "Art, Books & Culture", [
     ["Building a Workbench With Hand Tools", "1:52:16", "2020-12-06", "Tutorial", "Medium", ["woodworking", "hand tools"], 1_000_000, "A full build, start to finish, with no power tools."],
     ["Five Beginner Woodworking Mistakes", "13:11", "2023-07-16", "Tutorial", "Light", ["woodworking", "beginners"], 670_000, "And how to avoid each one."],
   ]],
-  ["Loom & Needle", "DIY & Crafts", [
+  ["Loom & Needle", "Art, Books & Culture", [
     ["Your First Crochet Granny Square", "22:44", "2021-12-12", "Tutorial", "Light", ["crochet", "beginners"], 2_200_000, "From slip knot to finished square."],
   ]],
-  ["Paper Engineering", "DIY & Crafts", [
+  ["Paper Engineering", "Art, Books & Culture", [
     ["Pop-Up Card Mechanisms", "15:36", "2018-03-03", "Tutorial", "Medium", ["paper craft", "pop-up"], 890_000, "V-folds, layers and pull tabs."],
   ]],
-  ["Slow Train Diaries", "Travel", [
+  ["Slow Train Diaries", "Travel & Places", [
     ["Across Norway by Train", "2:08:44", "2019-07-28", "Vlog", "Light", ["rail travel", "norway"], 1_500_000, "Oslo to Bodø, filmed from the window seat."],
     ["Overnight Sleeper to the Highlands", "38:27", "2025-11-02", "Vlog", "Light", ["rail travel", "scotland"], 240_000, "A night train from London to Fort William."],
   ]],
-  ["Backroads Japan", "Travel", [
+  ["Backroads Japan", "Travel & Places", [
     ["A Week on the Kumano Kodo", "54:19", "2023-05-22", "Vlog", "Medium", ["hiking", "japan"], 980_000, "Walking the old pilgrimage trail through the Kii mountains."],
   ]],
-  ["Island Hopper", "Travel", [
+  ["Island Hopper", "Travel & Places", [
     ["Azores on a Budget", "19:08", "2026-08-07", "Vlog", "Light", ["islands", "budget travel"], 130_000, "Three islands in nine days."],
   ]],
-  ["Balcony Botanist", "Home & Garden", [
+  ["Balcony Botanist", "Daily Life & Vlogs", [
     ["Growing Tomatoes in Pots", "14:13", "2022-04-11", "Tutorial", "Light", ["container gardening", "tomatoes"], 1_200_000, "Varieties, compost and watering on a small balcony."],
     ["Keeping Herbs Alive Indoors", "0:57", "2026-03-05", "Tutorial", "Light", ["herbs", "shorts"], 450_000, "Light, water and the one mistake everyone makes."],
   ]],
-  ["Small Space Living", "Home & Garden", [
+  ["Small Space Living", "Daily Life & Vlogs", [
     ["Tour: A 28 m² Flat That Feels Big", "11:52", "2024-08-08", "Vlog", "Light", ["small spaces", "interiors"], 3_000_000, "Storage and layout ideas from a tiny city flat."],
   ]],
-  ["The Habit Lab", "Personal Development", [
+  ["The Habit Lab", "Productivity & Planning", [
     ["Why Habits Fail After Two Weeks", "16:47", "2021-08-23", "Essay", "Medium", ["habits", "psychology"], 1_700_000, "What the research says about motivation and routine."],
     ["A Calmer Way to Plan the Week", "21:20", "2025-06-30", "Tutorial", "Light", ["planning", "productivity"], 360_000, "A weekly review in twenty minutes."],
   ]],
-  ["Book Notes Weekly", "Personal Development", [
+  ["Book Notes Weekly", "Art, Books & Culture", [
     ["Ten Books, Ten Minutes Each", "1:44:05", "2023-10-10", "Review", "Medium", ["books", "summaries"], 210_000, "Ten non-fiction books, each summarised and judged."],
   ]],
-  ["Tactics Board", "Sports", [
-    ["How the High Press Works", "15:24", "2022-11-24", "Explainer", "Medium", ["football", "tactics"], 1_900_000, "Triggers, traps and why it tires teams out."],
-    ["Match Analysis: The Final, Minute by Minute", "1:21:30", "2026-07-20", "Explainer", "Deep", ["football", "match analysis"], 500_000, "The whole final, with drawings on the pitch."],
+  ["Mind Matters", "Psychology & Mental Health", [
+    ["How Anxiety Works in the Brain", "15:24", "2022-11-24", "Explainer", "Medium", ["anxiety", "neuroscience"], 1_900_000, "What happens in the body during worry, and why it tires you out."],
+    ["A Therapist on Burnout, Hour by Hour", "1:21:30", "2026-07-20", "Podcast & Interview", "Deep", ["burnout", "therapy"], 500_000, "A long conversation about recognising and recovering from burnout."],
   ]],
-  ["Climbing Daily", "Sports", [
+  ["Climbing Daily", "Health & Fitness", [
     ["Footwork Drills for New Climbers", "8:36", "2024-05-29", "Tutorial", "Light", ["climbing", "technique"], 410_000, "Quiet feet and precise placements."],
   ]],
-  ["Morning Brief World", "News", [
+  ["Morning Brief World", "News & Society", [
     ["Morning Brief: 18 November 2026", "9:12", "2026-11-18", "News", "Light", ["world news", "daily briefing"], 200_000, "The day's main stories in under ten minutes."],
     ["The Year in Review: 2024", "48:05", "2024-12-28", "News", "Medium", ["year in review"], 1_400_000, "The stories that shaped the year."],
   ]],
-  ["Local Wire", "News", [
+  ["Local Wire", "News & Society", [
     ["Flood Defences: What Changed After the Storm", "6:40", "2025-02-03", "News", "Medium", ["local news", "climate"], 58_000, "A short report on the town's new flood barriers."],
   ]],
   ["Ambient Window", "Other", [
     ["Rain on a Tin Roof, 4 Hours", "4:00:00", "2020-09-14", "Other", "Light", ["ambient", "rain sounds"], 15_000_000, "Four hours of rain, no music."],
   ]],
-  ["Random Curiosities", "Other", [
-    ["Unboxing a Mystery Box From 1997", "17:57", "2013-04-27", "Other", "Light", ["curiosities", "unboxing"], 330_000, "A sealed box from a house clearance, opened on camera."],
+  ["Morning Intentions", "Mindset & Manifestation", [
+    ["A Ten-Minute Morning Visualisation", "17:57", "2013-04-27", "Tutorial", "Light", ["visualisation", "morning routine"], 330_000, "A guided practice for setting intentions before the day starts."],
   ]],
 ];
 

@@ -8,6 +8,7 @@ import type { Env } from "./env";
 import { errorResponse } from "./errors";
 import { handleRequest } from "./router";
 import { base64urlEncode, readSessionToken } from "./session";
+import { scriptedLabeller } from "./labellerFake";
 import { createMemoryStores, openMemoryStore } from "./storeMemory";
 import { goodClaims, keySetFetcher, makeTestKey, signCredential, TEST_CLIENT_ID, TEST_KEYS_URL, type TestKey } from "./testKeys";
 import { scriptedYouTube } from "./youtubeFake";
@@ -346,6 +347,7 @@ function makeDeps(fetcher: typeof fetch, env: Partial<Env> = {}): Deps {
     now: () => NOW,
     openStore: (email) => openMemoryStore(stores, email),
     youtube: scriptedYouTube({}),
+    labeller: scriptedLabeller({}),
     fetcher,
   };
 }

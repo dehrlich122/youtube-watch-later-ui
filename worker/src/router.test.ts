@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountContext, Deps, RequestContext } from "./deps";
 import type { Env } from "./env";
 import { errorResponse } from "./errors";
+import { scriptedLabeller } from "./labellerFake";
 import { createMemoryStores, openMemoryStore } from "./storeMemory";
 import { scriptedYouTube } from "./youtubeFake";
 
@@ -61,6 +62,7 @@ function deps(): Deps {
     now: () => NOW,
     openStore: (email) => openMemoryStore(stores, email),
     youtube: scriptedYouTube({}),
+    labeller: scriptedLabeller({}),
     fetcher: () => Promise.reject(new Error("no network in tests")),
   };
 }
@@ -104,6 +106,7 @@ describe("routing", () => {
     ["library", "GET", "/library", undefined],
     ["import", "POST", "/import", '{"payload":{}}'],
     ["enrich", "POST", "/enrich", undefined],
+    ["classify", "POST", "/classify", undefined],
     ["video", "PATCH", "/video/abc123", '{"watched":true}'],
     ["log", "GET", "/log", undefined],
   ];
@@ -134,6 +137,27 @@ describe("routing", () => {
     expect(seen.auth?.body).toEqual({ credential: "x" });
     await handleRequest(request("POST", "/enrich", { token: "good", body: "not json, and not read" }), deps(), handlers);
     expect(seen.enrich?.body).toBeUndefined();
+    await handleRequest(request("POST", "/classify", { token: "good", body: "not json, and not read" }), deps(), handlers);
+    expect(seen.classify?.body).toBeUndefined();
+    expect((seen.classify as AccountContext).email).toBe("alice@example.com");
+  });
+
+  it.each(["/enrich", "/classify"])("refuses POST %s without a valid session, before any handler runs", async (path) => {
+    const { handlers } = spies();
+    for (const token of [undefined, "forged"]) {
+      const response = await handleRequest(request("POST", path, { token }), deps(), handlers);
+      expect(response.status).toBe(401);
+      expect((await errorOf(response)).code).toBe("unauthenticated");
+    }
+    const stranger = await handleRequest(request("POST", path, { token: "stranger" }), deps(), handlers);
+    expect((await errorOf(stranger)).code).toBe("not-allowed");
+    expect(calls.order.filter((step) => step.startsWith("handler"))).toEqual([]);
+  });
+
+  it("answers not-found for the wrong method on /classify", async () => {
+    const { handlers } = spies();
+    const response = await handleRequest(request("GET", "/classify", { token: "good" }), deps(), handlers);
+    expect((await errorOf(response)).code).toBe("not-found");
   });
 
   it.each([

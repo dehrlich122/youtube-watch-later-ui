@@ -5,6 +5,7 @@ import { payloadOf, type Row, T0, T1 } from "../../shared/src/importTestBuilders
 import type { AccountContext, Deps } from "./deps";
 import type { Env } from "./env";
 import { KvFake } from "./kvFake";
+import { scriptedLabeller } from "./labellerFake";
 import { handleImport } from "./library";
 import { handleLog } from "./log";
 import { openKvStore } from "./storeKv";
@@ -23,6 +24,7 @@ function kitOf(): { deps: Deps; kv: KvFake; clock: { at: string } } {
     now: () => new Date(clock.at),
     openStore: (email) => openKvStore(kv, email, 0),
     youtube: scriptedYouTube({}),
+    labeller: scriptedLabeller({}),
     fetcher: () => Promise.reject(new Error("no network in tests")),
   };
   return { deps, kv, clock };
