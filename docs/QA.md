@@ -231,7 +231,12 @@ The two questions under "To decide" got no remark and stay as they are: no secon
 The list is "Hand-test list for QA1" in `docs/M5/M5.md` (six steps on the phone, five on the laptop, and five
 things to decide that each have a default in place), tested on the published site. The Worker is unchanged.
 
-**QA1 result:** not yet.
+**QA1 result:** passed, no findings. *(Owner, 2026-12-11)* The owner answered the five things to decide and
+reported nothing else: leave the long sheet as it is; the 32 px × on a chip is fine; "Clear all" empties the
+search box too; "Filters" stays as the label; on Android, Back closes the sheet and a drag down does not reload
+("Checked on android working fine"). Each keeps the default in place, so there is no fix package. Taking the
+eleven steps as passed is the orchestrator's reading of a reply that named no fault, not a point-by-point
+confirmation; any step can be reopened as a QA item (the next is QA-007).
 
 <!-- One section per QA round:
 
