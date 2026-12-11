@@ -26,6 +26,7 @@ import {
   copiedVideos,
   groupsOnPage,
   importedList,
+  inFilters,
   labellingLine,
   labellingWordsSeen,
   recordLabellingLine,
@@ -122,9 +123,7 @@ test("a genre chip leaves exactly the cards with that genre, and the groups by g
   await expect.poll(async () => (await cardIds(app)).sort()).toEqual(idsWith(videos, "genre", chosen));
   expect((await groupsOnPage(app)).map((group) => group.label)).toEqual([chosen]);
 
-  await openFilters(app);
-  await app.getByRole("group", { name: "Genre" }).getByRole("button", { name: "All", exact: true }).click();
-  await closeFilters(app);
+  await inFilters(app, () => app.getByRole("group", { name: "Genre" }).getByRole("button", { name: "All", exact: true }).click());
   await expect(cards(app)).toHaveCount(IDS.length);
 });
 
@@ -136,9 +135,7 @@ test("the format filter leaves exactly the cards with that format, and the group
   const formats = valuesOf(videos, "format");
   expect(formats.length, "the stand-in gives the fixture more than one format").toBeGreaterThan(1);
 
-  await openFilters(app);
-  await selectField(app, "Group by").selectOption({ label: "Format" });
-  await closeFilters(app);
+  await inFilters(app, () => selectField(app, "Group by").selectOption({ label: "Format" }));
   const groups = await groupsOnPage(app);
   expect(groups.map((group) => group.count).reduce((sum, count) => sum + count, 0)).toBe(IDS.length);
   for (const format of formats) {
@@ -148,9 +145,7 @@ test("the format filter leaves exactly the cards with that format, and the group
   }
 
   const [chosen] = formats;
-  await openFilters(app);
-  await selectField(app, "Format").selectOption({ value: chosen });
-  await closeFilters(app);
+  await inFilters(app, () => selectField(app, "Format").selectOption({ value: chosen }));
   await expect.poll(async () => (await cardIds(app)).sort()).toEqual(idsWith(videos, "format", chosen));
   expect((await groupsOnPage(app)).map((group) => group.label)).toEqual([chosen]);
 });
@@ -165,9 +160,7 @@ test("a second device signed in as the same account has the labels and does not 
   const second = await context.newPage();
   await signIn(second, account);
   await expectList(second, FIXTURE_VIDEOS);
-  await openFilters(second);
-  await expect(second.getByRole("group", { name: "Genre" })).toBeVisible();
-  await closeFilters(second);
+  await inFilters(second, () => expect(second.getByRole("group", { name: "Genre" })).toBeVisible());
   await expect(labellingLine(second)).toHaveText("");
 
   // The same labels, from the Worker, and each card under its genre.
@@ -284,9 +277,7 @@ test("when the day's limit is used up the app says so without an error or a butt
   await app.getByRole("button", { name: /^<5/ }).click();
   await closeFilters(app);
   await expect(cards(app)).toHaveCount(4);
-  await openFilters(app);
-  await app.getByRole("button", { name: "Any", exact: true }).click();
-  await closeFilters(app);
+  await inFilters(app, () => app.getByRole("button", { name: "Any", exact: true }).click());
   await expect(cards(app)).toHaveCount(IDS.length);
 
   // Opening the app again tries once more, and hears the same.

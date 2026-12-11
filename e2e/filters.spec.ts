@@ -2,10 +2,9 @@
 // bottom) and at the desktop width (a drawer on the right), on the sample list the site opens on when signed out.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { cards, SITE, test } from "./helpers";
-import { activeRow, closeFilters, filtersButton, groupsOnPage, openFilters, settled } from "./steps";
+import { activeRow, closeFilters, filtersButton, filtersDialog, groupsOnPage, openFilters, settled, showButton } from "./steps";
 
 const PHONE = { width: 390, height: 844 };
-const SHOW_BUTTON = /^Show \d+ videos?$/;
 
 const HISTORY = /^History/;
 const FOOD = /^Food & Cooking/;
@@ -39,7 +38,7 @@ function firstNumber(text: string | null): number {
 
 /** Waits until the header's count and the number on the panel's last button agree, and returns it. */
 async function agreedCount(app: Page, dialog: Locator): Promise<number> {
-  const show = dialog.getByRole("button", { name: SHOW_BUTTON });
+  const show = showButton(dialog);
   await expect
     .poll(async () => firstNumber(await app.locator(".header__totals").textContent()) === firstNumber(await show.textContent()))
     .toBe(true);
@@ -59,6 +58,26 @@ async function box(locator: Locator) {
   const found = await locator.boundingBox();
   if (found === null) throw new Error("no box: the element is not shown");
   return found;
+}
+
+/**
+ * Opens the panel, waits for it to settle and checks the Close button ends 8 px inside the page. The scrollbar's reserved
+ * gutter is the browser's, so the panel ends where the page does: the root's box, not clientWidth, which counts the gutter.
+ */
+async function openAndMeasure(app: Page) {
+  const pageWidth = await app.evaluate(() => document.documentElement.getBoundingClientRect().width);
+  const dialog = await openFilters(app);
+  await settled(dialog);
+  const closeBox = await box(dialog.getByRole("button", { name: "Close filters" }));
+  expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(pageWidth - 8);
+  return { pageWidth, panel: await box(dialog), dialog };
+}
+
+/** The open panel has the cursor on Close filters, the backdrop of the given colour, and its body keeps a drag in it. */
+async function expectCursorAndBackdrop(dialog: Locator, backdrop: string): Promise<void> {
+  await expect(dialog.getByRole("button", { name: "Close filters" })).toBeFocused();
+  expect(await dialog.evaluate((element) => getComputedStyle(element, "::backdrop").backgroundColor)).toBe(backdrop);
+  expect(await dialog.locator(".sheet__body").evaluate((element) => getComputedStyle(element).overscrollBehaviorY)).toBe("contain");
 }
 
 const noSidewaysScroll = (app: Page) => app.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
@@ -90,15 +109,9 @@ test.describe("on a phone", () => {
 
   test("open, the sheet fills the width, sits on the bottom edge, stays under 90% of the height and keeps its last row in view", async ({ page }) => {
     const app = await open(page);
-    // The scrollbar's reserved gutter is the browser's, so the panel ends where the page does. The root's box, not clientWidth: clientWidth counts the reserved gutter.
-    const pageWidth = await app.evaluate(() => document.documentElement.getBoundingClientRect().width);
-    const dialog = await openFilters(app);
-    await settled(dialog);
-    const sheet = await box(dialog);
+    const { pageWidth, panel: sheet, dialog } = await openAndMeasure(app);
     expect(Math.abs(sheet.x)).toBeLessThanOrEqual(1);
     expect(Math.abs(sheet.width - pageWidth)).toBeLessThanOrEqual(1);
-    const closeBox = await box(dialog.getByRole("button", { name: "Close filters" }));
-    expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(pageWidth - 8);
     expect(Math.abs(sheet.y + sheet.height - PHONE.height)).toBeLessThanOrEqual(1);
     expect(sheet.height).toBeLessThanOrEqual(PHONE.height * 0.9 + 1);
 
@@ -108,7 +121,7 @@ test.describe("on a phone", () => {
     await body.evaluate((element) => {
       element.scrollTop = element.scrollHeight;
     });
-    for (const control of [dialog.getByRole("button", { name: SHOW_BUTTON }), dialog.getByRole("button", { name: "Close filters" })]) {
+    for (const control of [showButton(dialog),dialog.getByRole("button", { name: "Close filters" })]) {
       const found = await box(control);
       expect(found.y).toBeGreaterThanOrEqual(0);
       expect(found.y + found.height).toBeLessThanOrEqual(PHONE.height);
@@ -118,9 +131,7 @@ test.describe("on a phone", () => {
   test("opening puts the cursor on Close filters, the backdrop is the dark one and a drag in the body stays in it", async ({ page }) => {
     const app = await open(page);
     const dialog = await openFilters(app);
-    await expect(dialog.getByRole("button", { name: "Close filters" })).toBeFocused();
-    expect(await dialog.evaluate((element) => getComputedStyle(element, "::backdrop").backgroundColor)).toBe("rgba(0, 0, 0, 0.4)");
-    expect(await dialog.locator(".sheet__body").evaluate((element) => getComputedStyle(element).overscrollBehaviorY)).toBe("contain");
+    await expectCursorAndBackdrop(dialog, "rgba(0, 0, 0, 0.4)");
   });
 
   test("while the panel is open the page behind does not scroll, and it scrolls again once closed", async ({ page }) => {
@@ -182,7 +193,7 @@ test.describe("on a phone", () => {
   });
 
   const ways: { name: string; close: (app: Page, dialog: Locator) => Promise<void> }[] = [
-    { name: "the Show button", close: (_app, dialog) => dialog.getByRole("button", { name: SHOW_BUTTON }).click() },
+    { name: "the Show button", close: (_app, dialog) => showButton(dialog).click() },
     { name: "the close button", close: (_app, dialog) => dialog.getByRole("button", { name: "Close filters" }).click() },
     { name: "the Esc key", close: (app) => app.keyboard.press("Escape") },
     { name: "a press on the backdrop", close: (app) => app.mouse.click(PHONE.width / 2, 20) },
@@ -221,7 +232,7 @@ test.describe("on a phone", () => {
     await threeOn(app);
     await app.reload();
     await expect(cards(app).first()).toBeVisible();
-    await expect(app.getByRole("dialog", { name: "Filters" })).toBeHidden();
+    await expect(filtersDialog(app)).toBeHidden();
     await expect(filtersButton(app)).toHaveText("Filters (3)");
     await expect(activeRow(app).locator(".chip__name")).toHaveText(["History", "Food & Cooking", "5–20"]);
   });
@@ -246,14 +257,8 @@ test.describe("on a wide screen", () => {
     const app = await open(page);
     const view = app.viewportSize();
     if (view === null) throw new Error("no viewport");
-    // The scrollbar's reserved gutter is the browser's, so the panel ends where the page does. The root's box, not clientWidth: clientWidth counts the reserved gutter.
-    const pageWidth = await app.evaluate(() => document.documentElement.getBoundingClientRect().width);
-    const dialog = await openFilters(app);
-    await settled(dialog);
-    const drawer = await box(dialog);
+    const { pageWidth, panel: drawer, dialog } = await openAndMeasure(app);
     expect(Math.abs(drawer.x + drawer.width - pageWidth)).toBeLessThanOrEqual(1);
-    const closeBox = await box(dialog.getByRole("button", { name: "Close filters" }));
-    expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(pageWidth - 8);
     expect(Math.abs(drawer.y)).toBeLessThanOrEqual(1);
     expect(Math.abs(drawer.height - view.height)).toBeLessThanOrEqual(1);
     expect(drawer.width).toBeLessThan(pageWidth / 2);
@@ -273,10 +278,8 @@ test.describe("on a wide screen", () => {
     const before = (await box(cards(app).first())).x;
     const dialog = await openFilters(app);
     await settled(dialog);
-    await expect(dialog.getByRole("button", { name: "Close filters" })).toBeFocused();
+    await expectCursorAndBackdrop(dialog, "rgba(0, 0, 0, 0.12)");
     expect((await box(cards(app).first())).x).toBe(before);
-    expect(await dialog.evaluate((element) => getComputedStyle(element, "::backdrop").backgroundColor)).toBe("rgba(0, 0, 0, 0.12)");
-    expect(await dialog.locator(".sheet__body").evaluate((element) => getComputedStyle(element).overscrollBehaviorY)).toBe("contain");
   });
 
   test("Esc closes the drawer and the cursor goes back to Filters; Group by and Sort work from it", async ({ page }) => {
