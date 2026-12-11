@@ -15,6 +15,11 @@ const refused: WorkerStep = { status: 500, body: { code: "internal", message: "S
 
 beforeEach(() => window.history.replaceState(null, "", "/"));
 
+/** The "Show watched" and "Show hidden" boxes sit in the filters panel: open it, unless it already is open. */
+function openFilters() {
+  if (document.querySelector("dialog[open]") === null) fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+}
+
 function startApp(script: Partial<Record<WorkerKey, WorkerStep[]>>, options: { signedOut?: boolean; listWaitsFor?: Promise<void> } = {}) {
   const store = memoryStore();
   if (!options.signedOut) saveSession(store, { sessionToken: "tok-1", expiresAt: "2999-01-01T00:00:00.000Z", email: EMAIL });
@@ -120,6 +125,7 @@ describe("marking", () => {
   it("with 'Show watched' ticked a watched card stays, says Watched, and 'Not watched' sends { watched: false }", async () => {
     const server = startApp({ "PATCH /video/aaaaaaaaaaa": [saved({ ...A, watched: true }), saved(A)] });
     fireEvent.click(await screen.findByRole("button", { name: "Mark watched: My own talk" }));
+    openFilters();
     fireEvent.click(screen.getByLabelText("Show watched"));
     expect(screen.getByText("Watched", { selector: ".card__watched" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Mark not watched: My own talk" }));
@@ -131,6 +137,7 @@ describe("marking", () => {
   it("with 'Show hidden' ticked a hidden card is marked Hidden and subdued, and 'Unhide' sends { hidden: false }", async () => {
     const server = startApp({ "PATCH /video/aaaaaaaaaaa": [saved({ ...A, hidden: true }), saved(A)] });
     fireEvent.click(await screen.findByRole("button", { name: "Hide: My own talk" }));
+    openFilters();
     fireEvent.click(screen.getByLabelText("Show hidden"));
     expect(screen.getByText("Hidden", { selector: ".card__watched" })).toBeTruthy();
     expect(document.querySelector(".card--hidden")).not.toBeNull();

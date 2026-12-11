@@ -32,6 +32,8 @@ import {
   waitForDetails,
   waitForLabelled,
   watchClassify,
+  closeFilters,
+  openFilters,
 } from "./steps";
 
 const IDS = FIXTURE_VIDEOS.map((video) => video.id);
@@ -113,12 +115,16 @@ test("a genre chip leaves exactly the cards with that genre, and the groups by g
   }
 
   const [chosen] = genres;
+  await openFilters(app);
   await expect(genreChip(app, chosen).locator(".chip__count")).toHaveText(String(idsWith(videos, "genre", chosen).length));
   await genreChip(app, chosen).click();
+  await closeFilters(app);
   await expect.poll(async () => (await cardIds(app)).sort()).toEqual(idsWith(videos, "genre", chosen));
   expect((await groupsOnPage(app)).map((group) => group.label)).toEqual([chosen]);
 
+  await openFilters(app);
   await app.getByRole("group", { name: "Genre" }).getByRole("button", { name: "All", exact: true }).click();
+  await closeFilters(app);
   await expect(cards(app)).toHaveCount(IDS.length);
 });
 
@@ -130,7 +136,9 @@ test("the format filter leaves exactly the cards with that format, and the group
   const formats = valuesOf(videos, "format");
   expect(formats.length, "the stand-in gives the fixture more than one format").toBeGreaterThan(1);
 
+  await openFilters(app);
   await selectField(app, "Group by").selectOption({ label: "Format" });
+  await closeFilters(app);
   const groups = await groupsOnPage(app);
   expect(groups.map((group) => group.count).reduce((sum, count) => sum + count, 0)).toBe(IDS.length);
   for (const format of formats) {
@@ -140,7 +148,9 @@ test("the format filter leaves exactly the cards with that format, and the group
   }
 
   const [chosen] = formats;
+  await openFilters(app);
   await selectField(app, "Format").selectOption({ value: chosen });
+  await closeFilters(app);
   await expect.poll(async () => (await cardIds(app)).sort()).toEqual(idsWith(videos, "format", chosen));
   expect((await groupsOnPage(app)).map((group) => group.label)).toEqual([chosen]);
 });
@@ -155,7 +165,9 @@ test("a second device signed in as the same account has the labels and does not 
   const second = await context.newPage();
   await signIn(second, account);
   await expectList(second, FIXTURE_VIDEOS);
+  await openFilters(second);
   await expect(second.getByRole("group", { name: "Genre" })).toBeVisible();
+  await closeFilters(second);
   await expect(labellingLine(second)).toHaveText("");
 
   // The same labels, from the Worker, and each card under its genre.
@@ -263,14 +275,18 @@ test("when the day's limit is used up the app says so without an error or a butt
     expect(video.genre, video.id).toBeUndefined();
     expect(video.classification, video.id).toBeUndefined();
   }
+  await openFilters(app);
   await expect(app.getByText("Genres and formats appear here once your videos are labelled.")).toBeVisible();
   await expect(app.getByRole("group", { name: "Genre" })).toHaveCount(0);
 
   // The rest of the list is usable: the length chips narrow the cards (under five minutes: 4:05, 3:08, 0:59 and 0:03).
   await expect(cards(app)).toHaveCount(IDS.length);
   await app.getByRole("button", { name: /^<5/ }).click();
+  await closeFilters(app);
   await expect(cards(app)).toHaveCount(4);
+  await openFilters(app);
   await app.getByRole("button", { name: "Any", exact: true }).click();
+  await closeFilters(app);
   await expect(cards(app)).toHaveCount(IDS.length);
 
   // Opening the app again tries once more, and hears the same.
@@ -328,6 +344,7 @@ test("QA-006: a list labelled under the old genre list is labelled again when th
   const before = classify.count();
   await app.reload();
   await expect(cards(app)).toHaveCount(IDS.length);
+  await openFilters(app); // the genre chips are in the panel, so it is open while the labels come in
   // The page first shows its own copy (labelled under the current list), so wait for the app to ask for labels: that is
   // the Worker's list, with the old state, having arrived. Then wait for the labels to be current again.
   await expect.poll(() => classify.count() - before, { message: "POST /classify requests after the reload", timeout: 30_000 }).toBeGreaterThan(0);
@@ -343,6 +360,7 @@ test("QA-006: a list labelled under the old genre list is labelled again when th
   const names = await genreNamesSeen(app);
   expect(names.length, "the recorder saw the page's headings and chips").toBeGreaterThan(0);
   for (const name of OLD_GENRES) expect(names).not.toContain(name);
+  await closeFilters(app);
 
   // Now every card sits under a heading from the current list, and each video has the current version.
   const groups = await groupsOnPage(app);
