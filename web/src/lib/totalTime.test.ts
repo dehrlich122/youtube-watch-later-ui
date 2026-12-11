@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCountAndTime, formatTotalTime } from "./totalTime";
+import { formatCountAndTime, formatTotalTime, formatVideoCount } from "./totalTime";
 
 describe("formatTotalTime", () => {
   it("shows hours and minutes", () => {
@@ -12,6 +12,15 @@ describe("formatTotalTime", () => {
   it("rounds to the nearest minute", () => {
     expect(formatTotalTime(89)).toBe("1 m");
     expect(formatTotalTime(91)).toBe("2 m");
+  });
+});
+
+describe("formatVideoCount", () => {
+  it("uses the singular only for one, with no thousands separator", () => {
+    expect(formatVideoCount(0)).toBe("0 videos");
+    expect(formatVideoCount(1)).toBe("1 video");
+    expect(formatVideoCount(2)).toBe("2 videos");
+    expect(formatVideoCount(1204)).toBe("1204 videos");
   });
 });
 

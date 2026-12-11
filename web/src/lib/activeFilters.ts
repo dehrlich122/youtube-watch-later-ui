@@ -16,52 +16,30 @@ export interface ActiveFilter {
   remove: Partial<Filters>;
 }
 
+function without<T>(list: readonly T[], item: T): T[] {
+  return list.filter((x) => x !== item);
+}
+
+/** One chip; the remove button's name is "Remove filter <label>" unless the caller gives its own. */
+function entry(key: string, label: string, remove: Partial<Filters>, extra: { removeLabel?: string; colorVar?: string } = {}): ActiveFilter {
+  return { key, label, removeLabel: extra.removeLabel ?? `Remove filter ${label}`, remove, ...(extra.colorVar ? { colorVar: extra.colorVar } : {}) };
+}
+
 /**
  * One entry per choice that narrows the list, in the address bar's order: genres, lengths, formats, channels (each
  * in the order chosen), then watched, then hidden. Search text is not one: the search box shows it.
  */
 export function activeFilters(filters: Filters, videos: Video[]): ActiveFilter[] {
-  const out: ActiveFilter[] = [];
-  for (const genre of filters.genres) {
-    out.push({
-      key: `genre:${genre}`,
-      label: genre,
-      removeLabel: `Remove filter ${genre}`,
-      colorVar: genreColorVar(genre),
-      remove: { genres: filters.genres.filter((g) => g !== genre) },
-    });
-  }
-  for (const bucket of filters.lengths) {
-    const label = LENGTH_BUCKET_LABELS[bucket];
-    out.push({
-      key: `length:${bucket}`,
-      label,
-      removeLabel: `Remove filter ${label}`,
-      remove: { lengths: filters.lengths.filter((b) => b !== bucket) },
-    });
-  }
-  for (const format of filters.formats) {
-    out.push({
-      key: `format:${format}`,
-      label: format,
-      removeLabel: `Remove filter ${format}`,
-      remove: { formats: filters.formats.filter((f) => f !== format) },
-    });
-  }
-  for (const id of filters.channelIds) {
-    const name = videos.find((video) => channelKey(video) === id)?.channelName ?? (id === MISSING_KEY ? MISSING_LABELS.channel : id);
-    out.push({
-      key: `channel:${id}`,
-      label: `Channel: ${name}`,
-      removeLabel: `Remove channel filter ${name}`,
-      remove: { channelIds: filters.channelIds.filter((c) => c !== id) },
-    });
-  }
-  if (filters.showWatched) {
-    out.push({ key: "watched", label: "Watched shown", removeLabel: "Remove filter Watched shown", remove: { showWatched: false } });
-  }
-  if (filters.showHidden) {
-    out.push({ key: "hidden", label: "Hidden shown", removeLabel: "Remove filter Hidden shown", remove: { showHidden: false } });
-  }
+  const out: ActiveFilter[] = [
+    ...filters.genres.map((genre) => entry(`genre:${genre}`, genre, { genres: without(filters.genres, genre) }, { colorVar: genreColorVar(genre) })),
+    ...filters.lengths.map((bucket) => entry(`length:${bucket}`, LENGTH_BUCKET_LABELS[bucket], { lengths: without(filters.lengths, bucket) })),
+    ...filters.formats.map((format) => entry(`format:${format}`, format, { formats: without(filters.formats, format) })),
+    ...filters.channelIds.map((id) => {
+      const name = videos.find((video) => channelKey(video) === id)?.channelName ?? (id === MISSING_KEY ? MISSING_LABELS.channel : id);
+      return entry(`channel:${id}`, `Channel: ${name}`, { channelIds: without(filters.channelIds, id) }, { removeLabel: `Remove channel filter ${name}` });
+    }),
+  ];
+  if (filters.showWatched) out.push(entry("watched", "Watched shown", { showWatched: false }));
+  if (filters.showHidden) out.push(entry("hidden", "Hidden shown", { showHidden: false }));
   return out;
 }

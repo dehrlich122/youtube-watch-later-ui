@@ -5,7 +5,12 @@ export function formatTotalTime(totalSeconds: number): string {
   return hours === 0 ? `${minutes} m` : `${hours} h ${minutes % 60} m`;
 }
 
+/** "1 video" or "37 videos" (no thousands separator). */
+export function formatVideoCount(count: number): string {
+  return `${count} ${count === 1 ? "video" : "videos"}`;
+}
+
 /** "1 video · 10 m" or "120 videos · 61 h 20 m". */
 export function formatCountAndTime(count: number, totalSeconds: number): string {
-  return `${count} ${count === 1 ? "video" : "videos"} · ${formatTotalTime(totalSeconds)}`;
+  return `${formatVideoCount(count)} · ${formatTotalTime(totalSeconds)}`;
 }

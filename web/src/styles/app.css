@@ -164,11 +164,16 @@ select {
   gap: var(--space-3);
 }
 
-.chip-row {
+/* The fieldset reset shared by the two rows. */
+.chip-row,
+.active-filters {
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.chip-row {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -211,7 +216,7 @@ select {
   color: var(--color-text-muted);
 }
 
-/* A channel the list is narrowed to: a label and a button to remove it, in one pill. */
+/* A chip of the "Filters that are on" row (a genre, length, format, channel, watched or hidden): a label and a button to remove it, in one pill. */
 .chip--tag {
   min-width: 0;
   padding-right: var(--space-1);
@@ -253,10 +258,6 @@ select {
 
 /* The row of filters that are on, between the search box and the filters. */
 .active-filters {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -271,11 +272,6 @@ select {
   color: var(--color-text-muted);
   text-decoration: underline;
   cursor: pointer;
-}
-
-.active-filters__clear:focus-visible {
-  outline: var(--focus-width) solid var(--color-focus);
-  outline-offset: var(--focus-width);
 }
 
 /* The one quiet line that says why genre or format controls are missing. */
@@ -407,7 +403,6 @@ html {
   padding: var(--space-3) var(--space-4);
   padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
   border-top: var(--hairline) solid var(--color-border);
-  background: var(--color-surface);
 }
 
 /* A media query's width cannot be a CSS variable, so the one breakpoint is written out here (48rem = 768px). */
