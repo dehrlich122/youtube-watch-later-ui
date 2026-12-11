@@ -169,6 +169,11 @@ Three things that make a check or a prompt misleading *(found 2026-11-30)*:
   running side by side, merge both before judging the check.
 - **A worktree needs `npm install` once a workspace or dependency has been added.** Its copied `node_modules` is
   stale, and knip then reports files as unused that are not. Briefs say so in their "First:" line.
+- **In a worktree, `node_modules/web` is a copy of the main checkout's `web/`, not a link** *(found 2026-12-11,
+  by `M5-2`'s worker)*. Two effects: knip reports `web/src/testSetup.ts` as an unused file there (the check then
+  exits 1 at `dead` on a clean package; the merged tree decides), and a worktree's own change to `testSetup.ts`
+  is not what its unit tests run. Briefs say so; a package that changes `testSetup.ts` copies it over
+  `node_modules/web/src/testSetup.ts` in its worktree to test.
 - **Do not redirect command output to a file.** The root guard holds a root-level path and any path given through
   a variable (`$TEMP`) for the owner's approval. Pipe it: `npm run check 2>&1 | tail -5; echo "exit=${PIPESTATUS[0]}"`.
   Only the session scratchpad folder, written as a literal path, passes.
