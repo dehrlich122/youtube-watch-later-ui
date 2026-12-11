@@ -13,7 +13,7 @@ import {
   signIn,
   test as plainTest,
 } from "./helpers";
-import { closeFilters, openFilters, waitForLabelled } from "./steps";
+import { closeFilters, inFilters, openFilters, waitForLabelled } from "./steps";
 
 const IMPORT_PAGE = `${SITE}/#import`;
 const GONE = FIXTURE_VIDEOS[1];
@@ -100,9 +100,7 @@ test("an imported list gets genre controls once labelling ends, and its length c
   await closeFilters(app);
   await expect(cards(app)).toHaveCount(4);
   for (const index of [0, 4, 6, 10]) await expect(cardFor(app, FIXTURE_VIDEOS[index].id)).toHaveCount(1);
-  await openFilters(app);
-  await app.getByRole("button", { name: "Any", exact: true }).click();
-  await closeFilters(app);
+  await inFilters(app, () => app.getByRole("button", { name: "Any", exact: true }).click());
   await expect(cards(app)).toHaveCount(FIXTURE_VIDEOS.length);
 
   const search = app.getByRole("searchbox", { name: "Search titles and channels" });
@@ -144,9 +142,7 @@ test("a keyboard-focused imported card draws the focus ring on the card, not the
   await seeList(app);
   // Labels arrive after import and regroup the list; let that settle so the focused card is not replaced mid-check.
   await waitForLabelled(app);
-  await openFilters(app);
-  await expect(app.getByRole("group", { name: "Genre" })).toBeVisible();
-  await closeFilters(app);
+  await inFilters(app, () => expect(app.getByRole("group", { name: "Genre" })).toBeVisible());
   await app.getByRole("searchbox", { name: "Search titles and channels" }).focus();
   const link = cards(app).first().locator(".card__link");
   for (let tabs = 0; tabs < 40 && !(await link.evaluate((element) => element === document.activeElement)); tabs++) {

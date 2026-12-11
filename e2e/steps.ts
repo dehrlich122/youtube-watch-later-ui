@@ -75,17 +75,34 @@ export async function importedList(page: Page, options: Parameters<typeof import
  * a card or the header can be used again only after `closeFilters`.
  */
 export async function openFilters(app: Page): Promise<Locator> {
-  const dialog = app.getByRole("dialog", { name: "Filters" });
-  if (!(await dialog.isVisible())) await app.getByRole("button", { name: /^Filters/ }).click();
+  const dialog = filtersDialog(app);
+  if (!(await dialog.isVisible())) await filtersButton(app).click();
   await expect(dialog).toBeVisible();
   return dialog;
 }
 
 /** Closes the filters panel with its last button ("Show 37 videos") and waits until it is gone. */
 export async function closeFilters(app: Page): Promise<void> {
-  const dialog = app.getByRole("dialog", { name: "Filters" });
-  await dialog.getByRole("button", { name: /^Show \d+ videos?$/ }).click();
+  const dialog = filtersDialog(app);
+  await showButton(dialog).click();
   await expect(dialog).toBeHidden();
+}
+
+/** Opens the filters panel, runs `action` on it, closes the panel again and returns what the action returned. */
+export async function inFilters<T>(app: Page, action: (dialog: Locator) => Promise<T>): Promise<T> {
+  const result = await action(await openFilters(app));
+  await closeFilters(app);
+  return result;
+}
+
+/** The filters panel (a dialog), open or not. */
+export function filtersDialog(app: Page): Locator {
+  return app.getByRole("dialog", { name: "Filters" });
+}
+
+/** The panel's last button ("Show 37 videos"), which closes it. */
+export function showButton(dialog: Locator): Locator {
+  return dialog.getByRole("button", { name: /^Show \d+ videos?$/ });
 }
 
 /** The "Filters" button of the toolbar, whatever count it carries. */
