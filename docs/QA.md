@@ -159,21 +159,19 @@ No findings.
 ## Session 7 — 2026-12-05 · M4 Gemini labels each video (`m4-genres`, `45111df`) · QA1
 
 The list is "Hand-test list for QA1" in `docs/M4/M4.md`, tested on the published site against the deployed
-Worker, on her real list (1,743 videos, all labelled "done", none skipped) and the owner's.
+Worker, on both real lists (every video labelled "done", none skipped).
 
 **QA1 result:** "went through everything it's working" *(Owner, 2026-12-05)*. The labelling pass ran on the live
 Worker without the CPU error the spec warned of. One finding, QA-006.
 
-### QA-006 · The genre list does not fit her list · Verified
+### QA-006 · The genre list does not fit a real list · Verified
 
 - **Area:** the genre list (`shared/src/video.ts` `GENRES`), the labelling instruction, the stored labels.
-- **Observed:** the 20 genres were chosen for the sample. On her list "Travel" (313) mixed place documentaries with
-  day-in-the-life vlogs from abroad; "Personal Development" (304) mixed productivity, philosophy, psychology and
-  law of attraction; about 125 urban-planning videos were spread over Science, Politics, History and Travel;
-  German lessons fell in "Other", "How-to" and "Science"; painting tutorials sat in "DIY & Crafts". Gaming (3),
-  Sports (2) and Home & Garden (12) were nearly empty. (Read from her stored list with the owner's leave; the
-  list itself is kept out of the repository.)
-- **Wanted:** this list, agreed with her through the owner *(Owner, 2026-12-05)*, and every stored video labelled
+- **Observed:** the 20 genres were chosen for the sample and did not fit a real list: two of them each held
+  several unrelated kinds of video, some subjects had no genre of their own and were spread over others or fell
+  in "Other", and a few genres were nearly empty. (Read from a stored list with the owner's leave. What was on
+  the list, and the counts, are kept out of the repository: reworded 2026-12-11 at the owner's request.)
+- **Wanted:** this list *(Owner, 2026-12-05)*, and every stored video labelled
   again against it:
   Productivity & Planning · Psychology & Mental Health · Philosophy · Mindset & Manifestation · German Learning ·
   Daily Life & Vlogs · Travel & Places · Cities & Urban Planning · History · Art, Books & Culture ·
@@ -184,11 +182,11 @@ Worker without the CPU error the spec warned of. One finding, QA-006.
   - Mindset & Manifestation stays apart from Psychology, and Math & Data from Money & Finance.
   - "German Learning" is videos that teach German only; a video in German about something else goes by its subject.
   - Kids gets a genre.
-  - One list for every account. His own gaming videos go to "Other": "this isn't really for me".
-  - Not asked for, offered: a language filter (Hebrew, Russian, German, English) beside the genres, from the
-    language YouTube gives. A later milestone if wanted.
+  - One list for every account; a subject with no genre goes to "Other".
+  - Not asked for, offered: a language filter beside the genres, from the language YouTube gives. A later
+    milestone if wanted.
   - The other QA1 questions (the summary on cards, a second try for skipped videos, the format list, how often a
-    label is wrong) got no remark; they stay as the spec has them. No video on her list was skipped.
+    label is wrong) got no remark; they stay as the spec has them. No video was skipped.
 - **Fixed** in `30b86af` (2026-12-05): the new list, and a version on each video's labels so everything stored is
   labelled again by the ordinary loop (`docs/M4/M4.md`, "M4-7"). Awaiting retest.
 - **Verified** by the owner, 2026-12-11.
@@ -199,19 +197,17 @@ QA1 had one finding, QA-006. Since QA1: the new genre list and the second labell
 tidy-ups (`M4-S`), which change nothing a user sees. `npm run check` exits 0 on the merged tree. The Worker is
 deployed from this branch and the site published by its push.
 
-1. **Open the site as her.** The list shows under "No genre yet" (or grouped by channel) and a line counts
-   "Labelling: n of 1,743". It takes about 18 passes; if it stops with "Today's labelling limit is used up…",
+1. **Open the site with the second account.** The list shows under "No genre yet" (or grouped by channel) and a
+   line counts "Labelling: n of N". It takes several passes; if it stops with "Today's labelling limit is used up…",
    that is the daily limit and it carries on the next day when the site is opened.
 2. **When the line has gone:** the Genre chips are the new 21 and "Other"; no old name (Travel, Personal
    Development, Gaming…) appears anywhere. The group counts add up to the list.
-3. **Look through the genres she asked for** (Psychology & Mental Health, German Learning, Productivity &
-   Planning) and the ones the list suggested (Cities & Urban Planning, Daily Life & Vlogs, Philosophy,
-   Painting & Drawing, Kids). German Learning should hold lessons only; a German travel documentary belongs in
-   Travel & Places.
+3. **Look through the new genres.** German Learning should hold lessons only; a German travel documentary
+   belongs in Travel & Places.
 4. **"Other" and "No genre yet":** how many are left in each, and what they are. A video under "No genre yet"
    after the labelling has ended is one the model failed on; it is not sent again as things stand (decision below).
 5. **Reload, and open it on the phone:** no "Labelling" line, the same genres.
-6. **Sign in as yourself:** your list is labelled again the same way; gaming videos sit under "Other".
+6. **Sign in as yourself:** your list is labelled again the same way.
 7. **The sample page** (signed out) shows the new genres and colours.
 
 To decide:
