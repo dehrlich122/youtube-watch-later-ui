@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Video } from "shared";
+import { ActiveFilters } from "./components/ActiveFilters";
 import { EmptyState, NoListYet } from "./components/EmptyState";
 import { FilterPanel } from "./components/FilterPanel";
 import { type AccountProps, Header } from "./components/Header";
@@ -10,6 +11,7 @@ import { SearchBox } from "./components/SearchBox";
 import { EnrichmentLine, LabellingLine, UnreachableNotice } from "./components/SyncLines";
 import { VideoGrid } from "./components/VideoGrid";
 import { sampleLibrary } from "./data/sample";
+import { activeFilters } from "./lib/activeFilters";
 import {
   chipCounts,
   filterVideos,
@@ -183,6 +185,7 @@ function ListPage({ videos: stored, imported, markOwner, unreachable, sync, onGo
 
   const shown = useMemo(() => sortVideos(filterVideos(videos, state), state.sort), [videos, state]);
   const groups = useMemo(() => groupVideos(shown, state.group), [shown, state.group]);
+  const active = useMemo(() => activeFilters(state, videos), [state, videos]);
   const counts = useMemo(() => chipCounts(videos, state), [videos, state]);
   const { count, totalSeconds } = totals(shown);
   const pick = state.minutes === null ? null : pickForMinutes(shown, state.minutes, attempt);
@@ -195,7 +198,8 @@ function ListPage({ videos: stored, imported, markOwner, unreachable, sync, onGo
       <LabellingLine labelling={sync.labelling} onRetry={sync.retryLabelling} />
       <MarkLine marking={marking} />
       <SearchBox value={state.search} inputRef={searchRef} onChange={(search) => change({ search })} />
-      <FilterPanel state={state} counts={counts} videos={videos} present={present} onChange={change} />
+      <ActiveFilters filters={active} onRemove={change} onClearAll={clearFilters} />
+      <FilterPanel state={state} counts={counts} present={present} onChange={change} />
       <MinutesPicker
         minutes={state.minutes}
         pick={pick}

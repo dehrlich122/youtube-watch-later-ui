@@ -319,6 +319,54 @@ describe("pre-QA2 fixes (M1-S)", () => {
     });
   });
 
+  describe("M5: the row of filters that are on", () => {
+    const row = () => screen.queryByRole("group", { name: "Filters that are on" });
+    const inRow = () => within(screen.getByRole("group", { name: "Filters that are on" }));
+
+    it("is not in the page when nothing is on", () => {
+      render(<App />);
+      expect(row()).toBeNull();
+    });
+
+    it("gains a chip for a genre, a length, a format, watched and hidden, in that order", () => {
+      render(<App />);
+      fireEvent.click(screen.getByLabelText("Show hidden"));
+      fireEvent.click(screen.getByLabelText("Show watched"));
+      setSelect("Format", SAMPLE[0].format);
+      fireEvent.click(chip("Length", /^5–20/));
+      fireEvent.click(chip("Genre", /^Tech & Apps/));
+      const labels = [...(row() as HTMLElement).querySelectorAll(".chip__name")].map((el) => el.textContent);
+      expect(labels).toEqual(["Tech & Apps", "5–20", SAMPLE[0].format, "Watched shown", "Hidden shown"]);
+    });
+
+    it("removes only the chip whose × is pressed, and the list and address bar follow", () => {
+      render(<App />);
+      fireEvent.click(chip("Genre", /^Tech & Apps/));
+      fireEvent.click(screen.getByLabelText("Show watched"));
+      fireEvent.click(inRow().getByRole("button", { name: "Remove filter Tech & Apps" }));
+      expect(inRow().getByText("Watched shown")).toBeTruthy();
+      expect(inRow().queryByText("Tech & Apps")).toBeNull();
+      expect(window.location.search).not.toContain("genre");
+      expect((screen.getByLabelText("Show watched") as HTMLInputElement).checked).toBe(true);
+    });
+
+    it("offers Clear all from two chips on, and it does what Clear filters does", () => {
+      render(<App />);
+      setSelect("Sort", "shortest");
+      fireEvent.click(chip("Genre", /^Tech & Apps/));
+      expect(within(row() as HTMLElement).queryByRole("button", { name: "Clear all" })).toBeNull();
+      fireEvent.change(searchBox(), { target: { value: "a" } });
+      fireEvent.click(screen.getByLabelText("Show watched"));
+      const clearAll = inRow().getByRole("button", { name: "Clear all" });
+      clearAll.focus();
+      fireEvent.click(clearAll);
+      expect(row()).toBeNull();
+      expect(searchBox().value).toBe("");
+      expect((screen.getByLabelText("Sort") as HTMLSelectElement).value).toBe("shortest");
+      expect(document.activeElement).toBe(searchBox());
+    });
+  });
+
   it("S5: a number the address bar cannot hold leaves Suggest disabled", () => {
     render(<App videos={fewVideos} />);
     const suggest = screen.getByRole("button", { name: "Suggest" }) as HTMLButtonElement;

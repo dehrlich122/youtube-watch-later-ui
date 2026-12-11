@@ -1,4 +1,4 @@
-import { FORMATS, GENRES, type Format, type Video } from "shared";
+import { FORMATS, GENRES, type Format } from "shared";
 import { genreColorVar } from "../lib/genreColor";
 import {
   type ChipCounts,
@@ -10,15 +10,12 @@ import {
 } from "../lib/library";
 import { availableGroups, availableSorts, missingFieldsNote } from "../lib/listView";
 import type { ViewState } from "../lib/viewState";
-import { ChannelChips } from "./ChannelChips";
 import { ChipRow } from "./ChipRow";
 import { SelectField } from "./SelectField";
 
 interface FilterPanelProps {
   state: ViewState;
   counts: ChipCounts;
-  /** Where the names of the channels in `state.channelIds` come from. */
-  videos: Video[];
   /** Which fields the list has; a control for a field no video has is left out (M2 decision 1 a). */
   present: PresentFields;
   onChange: (patch: Partial<ViewState>) => void;
@@ -26,7 +23,7 @@ interface FilterPanelProps {
 
 const SEVERAL_FORMATS = "several";
 
-export function FilterPanel({ state, counts, videos, present, onChange }: FilterPanelProps) {
+export function FilterPanel({ state, counts, present, onChange }: FilterPanelProps) {
   const formatOptions = [
     { value: "", label: "Any format" },
     ...FORMATS.map((format) => ({ value: format, label: `${format} (${counts.formats[format]})` })),
@@ -61,11 +58,6 @@ export function FilterPanel({ state, counts, videos, present, onChange }: Filter
         }))}
         selected={state.lengths}
         onChange={(lengths) => onChange({ lengths })}
-      />
-      <ChannelChips
-        channelIds={state.channelIds}
-        videos={videos}
-        onRemove={(id) => onChange({ channelIds: state.channelIds.filter((channelId) => channelId !== id) })}
       />
       <div className="controls">
         {present.format ? (
