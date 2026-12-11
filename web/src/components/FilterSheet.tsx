@@ -1,5 +1,6 @@
 import { type ReactNode, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { formatVideoCount } from "../lib/totalTime";
 
 interface FilterSheetProps {
   /** How many filters are on: the number on the button. */
@@ -61,13 +62,13 @@ export function FilterSheet({ activeCount, resultCount, onClearAll, children }: 
             <div className="sheet__body">{children}</div>
             <div className="sheet__foot">
               <p className="visually-hidden" role="status">
-                {resultCount === 1 ? "1 video" : `${resultCount} videos`}
+                {formatVideoCount(resultCount)}
               </p>
               <button type="button" className="button" onClick={onClearAll}>
                 Clear all
               </button>
               <button type="button" className="button button--primary" onClick={hide}>
-                {resultCount === 1 ? "Show 1 video" : `Show ${resultCount} videos`}
+                {`Show ${formatVideoCount(resultCount)}`}
               </button>
             </div>
           </>
