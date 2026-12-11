@@ -88,6 +88,21 @@ export async function closeFilters(app: Page): Promise<void> {
   await expect(dialog).toBeHidden();
 }
 
+/** The "Filters" button of the toolbar, whatever count it carries. */
+export function filtersButton(app: Page): Locator {
+  return app.getByRole("button", { name: /^Filters/ });
+}
+
+/** The row of removable chips for the filters that are on (absent when none is on). */
+export function activeRow(app: Page): Locator {
+  return app.getByRole("group", { name: "Filters that are on" });
+}
+
+/** Waits until a locator's element has finished sliding in, so a measurement of its box is the resting one. */
+export async function settled(locator: Locator): Promise<void> {
+  await locator.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+}
+
 /** The ids of the cards on the page, in the order shown. */
 export async function cardIds(app: Page): Promise<string[]> {
   const links = await app.locator("article a.card__link").evaluateAll((anchors) => anchors.map((anchor) => (anchor as HTMLAnchorElement).href));
